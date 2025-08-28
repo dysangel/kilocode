@@ -39,6 +39,7 @@ import { selectImages } from "../../integrations/misc/process-images"
 import { getTheme } from "../../integrations/theme/getTheme"
 import { discoverChromeHostUrl, tryChromeHostUrl } from "../../services/browser/browserDiscovery"
 import { searchWorkspaceFiles } from "../../services/search/file-search"
+import { getSimpleMashAttentionHandler } from "../../services/mashattention/SimpleMashAttentionHandler"
 import { fileExistsAtPath } from "../../utils/fs"
 import { playTts, setTtsEnabled, setTtsSpeed, stopTts } from "../../utils/tts"
 import { showSystemNotification } from "../../integrations/notifications" // kilocode_change
@@ -3118,15 +3119,17 @@ export const webviewMessageHandler = async (
 			vscode.window.showWarningMessage(t("common:mdm.info.organization_requires_auth"))
 			break
 		}
-		// mash_code_change: Handle MashAttention debug actions
 		case "mashAttention": {
-			const { getMashAttentionBridge } = await import("../../services/mashattention/MashAttentionWebviewBridge")
-			const bridge = getMashAttentionBridge()
-			// Ensure bridge has current webview reference
-			bridge.initialize(provider.webview)
-			if (message.action) {
-				await bridge.handleAction(message.action)
-			}
+			// Handle MashAttention API requests from the webview
+			const handler = getSimpleMashAttentionHandler()
+			const result = await handler.handleMessage(message.action, message.data)
+
+			// Send result back to webview
+			provider.postMessageToWebview({
+				type: "mashattentionResponse",
+				requestId: message.requestId,
+				result,
+			})
 			break
 		}
 	}

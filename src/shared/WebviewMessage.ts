@@ -265,6 +265,7 @@ export interface WebviewMessage {
 		| "mashAttention" // mash_code_change
 	text?: string
 	editedMessageContent?: string
+	data?: any // mash_code_change - for MashAttention API request data
 	tab?: "settings" | "history" | "mcp" | "modes" | "chat" | "marketplace" | "account"
 	disabled?: boolean
 	context?: string

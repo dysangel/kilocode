@@ -693,13 +693,6 @@ export class ClineProvider
 		// and executes code based on the message that is received.
 		this.setWebviewMessageListener(webviewView.webview)
 
-		// mash_code_change: Initialize MashAttention bridge with the webview
-		// This provides a clean, robust communication channel
-		import("../../services/mashattention/MashAttentionWebviewBridge").then(({ getMashAttentionBridge }) => {
-			const bridge = getMashAttentionBridge()
-			bridge.initialize(webviewView.webview)
-		})
-
 		// Initialize code index status subscription for the current workspace.
 		this.updateCodeIndexStatusSubscription()
 

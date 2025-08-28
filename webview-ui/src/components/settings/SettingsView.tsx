@@ -77,7 +77,7 @@ import { cn } from "@/lib/utils"
 import McpView from "../kilocodeMcp/McpView" // kilocode_change
 import deepEqual from "fast-deep-equal" // kilocode_change
 import { GhostServiceSettingsView } from "../kilocode/settings/GhostServiceSettings" // kilocode_change
-import { MashAttentionDebug } from "./MashAttentionDebug" // mash_code_change
+import { SimpleMashAttentionDebug } from "./SimpleMashAttentionDebug" // mash_code_change
 
 export const settingsTabsContainer = "flex flex-1 overflow-hidden [&.narrow_.tab-label]:hidden"
 export const settingsTabList =
@@ -874,7 +874,7 @@ const SettingsView = forwardRef<SettingsViewRef, SettingsViewProps>(({ onDone, t
 
 					{/* mash_code_change */}
 					{/* MashAttention Debug Section */}
-					{activeTab === "mashAttention" && <MashAttentionDebug />}
+					{activeTab === "mashAttention" && <SimpleMashAttentionDebug />}
 
 					{/* About Section */}
 					{activeTab === "about" && (
