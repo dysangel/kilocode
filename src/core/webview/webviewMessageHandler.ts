@@ -3120,13 +3120,12 @@ export const webviewMessageHandler = async (
 		}
 		// mash_code_change: Handle MashAttention debug actions
 		case "mashAttention": {
-			const { getMashAttentionDebugHandler } = await import(
-				"../../services/mashattention/MashAttentionDebugHandler"
-			)
-			const debugHandler = getMashAttentionDebugHandler()
-			debugHandler.setWebview(provider.webview)
+			const { getMashAttentionBridge } = await import("../../services/mashattention/MashAttentionWebviewBridge")
+			const bridge = getMashAttentionBridge()
+			// Ensure bridge has current webview reference
+			bridge.initialize(provider.webview)
 			if (message.action) {
-				await debugHandler.handleAction(message.action)
+				await bridge.handleAction(message.action)
 			}
 			break
 		}

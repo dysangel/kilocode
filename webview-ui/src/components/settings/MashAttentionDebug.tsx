@@ -72,13 +72,13 @@ export const MashAttentionDebug: React.FC<MashAttentionDebugProps> = ({ isAvaila
 
 		window.addEventListener("message", handleMessage)
 
-		// Test connection on mount (only once)
+		// Request initial status when component mounts
+		// The bridge will respond when it's ready
 		if (!hasInitialized.current) {
 			hasInitialized.current = true
-			setTimeout(() => {
-				addLog("info", "Initializing MashAttention debug panel...")
-				vscode.postMessage({ type: "mashAttention", action: "testConnection" })
-			}, 100)
+			addLog("info", "Requesting MashAttention status...")
+			// Simply request a check - bridge handles timing
+			vscode.postMessage({ type: "mashAttention", action: "checkConnection" })
 		}
 
 		return () => window.removeEventListener("message", handleMessage)

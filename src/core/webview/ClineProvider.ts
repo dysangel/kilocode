@@ -693,11 +693,11 @@ export class ClineProvider
 		// and executes code based on the message that is received.
 		this.setWebviewMessageListener(webviewView.webview)
 
-		// mash_code_change: Initialize MashAttention debug handler with the webview
-		// This ensures debug messages can be sent to the UI even when not triggered by UI actions
-		import("../../services/mashattention/MashAttentionDebugHandler").then(({ getMashAttentionDebugHandler }) => {
-			const debugHandler = getMashAttentionDebugHandler()
-			debugHandler.setWebview(webviewView.webview)
+		// mash_code_change: Initialize MashAttention bridge with the webview
+		// This provides a clean, robust communication channel
+		import("../../services/mashattention/MashAttentionWebviewBridge").then(({ getMashAttentionBridge }) => {
+			const bridge = getMashAttentionBridge()
+			bridge.initialize(webviewView.webview)
 		})
 
 		// Initialize code index status subscription for the current workspace.

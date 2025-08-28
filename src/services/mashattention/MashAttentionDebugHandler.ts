@@ -51,10 +51,12 @@ export class MashAttentionDebugHandler {
 	 * Handle actions from the webview
 	 */
 	async handleAction(action: string) {
+		console.log("[MashAttention DebugHandler] handleAction called with:", action)
 		const service = getMashAttentionService()
 
 		switch (action) {
 			case "testConnection":
+				console.log("[MashAttention DebugHandler] Testing connection...")
 				await this.testConnection()
 				break
 
@@ -79,10 +81,13 @@ export class MashAttentionDebugHandler {
 	 * Test MashAttention connection
 	 */
 	private async testConnection() {
+		console.log("[MashAttention DebugHandler] testConnection started")
 		const service = getMashAttentionService()
+		console.log("[MashAttention DebugHandler] Got service:", service ? "yes" : "no")
 
 		try {
 			this.sendLog("info", "Testing MashAttention connection to http://localhost:8888...")
+			console.log("[MashAttention DebugHandler] Sent initial log")
 
 			// Update status to checking
 			if (this.webview) {

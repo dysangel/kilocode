@@ -10,3 +10,8 @@ export {
 	getMashAttentionDebugHandler,
 	disposeMashAttentionDebugHandler,
 } from "./MashAttentionDebugHandler"
+export {
+	MashAttentionWebviewBridge,
+	getMashAttentionBridge,
+	disposeMashAttentionBridge,
+} from "./MashAttentionWebviewBridge"
