@@ -18,6 +18,7 @@ export class MashAttentionDebugHandler {
 	 * Set the webview for sending debug messages
 	 */
 	setWebview(webview: vscode.Webview) {
+		console.log("[MashAttention Debug] Setting webview")
 		this.webview = webview
 	}
 
@@ -34,12 +35,15 @@ export class MashAttentionDebugHandler {
 
 		// Send to webview if available
 		if (this.webview) {
+			console.log("[MashAttention Debug] Sending to webview:", { level, message })
 			this.webview.postMessage({
 				type: "mashAttentionDebug",
 				level,
 				message,
 				details,
 			})
+		} else {
+			console.log("[MashAttention Debug] No webview available to send:", { level, message })
 		}
 	}
 

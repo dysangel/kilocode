@@ -22,6 +22,7 @@ export const MashAttentionDebug: React.FC<MashAttentionDebugProps> = ({ isAvaila
 	const [sessionId, setSessionId] = useState<string | null>(null)
 	const [activeShards, setActiveShards] = useState<string[]>([])
 	const consoleRef = useRef<HTMLDivElement>(null)
+	const hasInitialized = useRef(false)
 
 	// Add a log entry
 	const addLog = useCallback((level: DebugLog["level"], message: string, details?: any) => {
@@ -34,10 +35,10 @@ export const MashAttentionDebug: React.FC<MashAttentionDebugProps> = ({ isAvaila
 		setLogs((prev) => [...prev.slice(-100), newLog]) // Keep last 100 logs
 	}, [])
 
-	const testConnection = useCallback(() => {
+	const testConnection = () => {
 		addLog("info", "Testing MashAttention connection...")
 		vscode.postMessage({ type: "mashAttention", action: "testConnection" })
-	}, [addLog])
+	}
 
 	// Auto-scroll to bottom when new logs added
 	useEffect(() => {
@@ -71,14 +72,17 @@ export const MashAttentionDebug: React.FC<MashAttentionDebugProps> = ({ isAvaila
 
 		window.addEventListener("message", handleMessage)
 
-		// Test connection on mount
-		setTimeout(() => {
-			addLog("info", "Initializing MashAttention debug panel...")
-			testConnection()
-		}, 100)
+		// Test connection on mount (only once)
+		if (!hasInitialized.current) {
+			hasInitialized.current = true
+			setTimeout(() => {
+				addLog("info", "Initializing MashAttention debug panel...")
+				vscode.postMessage({ type: "mashAttention", action: "testConnection" })
+			}, 100)
+		}
 
 		return () => window.removeEventListener("message", handleMessage)
-	}, [addLog, testConnection])
+	}, [addLog])
 
 	const createTestShard = () => {
 		addLog("info", "Creating test shard...")
