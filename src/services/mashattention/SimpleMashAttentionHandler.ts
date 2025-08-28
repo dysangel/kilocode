@@ -110,8 +110,12 @@ class SimpleMashAttentionHandler {
 			const response = await axios.post(`${this.baseUrl}/sessions/${sessionId}/mash`, {
 				add: [shardId],
 			})
+			// Check if the operation was successful based on response status and data
+			const hasActiveShards = response.data.active_shards && response.data.active_shards.length > 0
+			const success = response.status === 200 && hasActiveShards
+
 			return {
-				success: response.data.success,
+				success: success,
 				message: `Shard added. Active: ${response.data.active_shards?.length || 0}, Tokens: ${response.data.total_tokens || 0}`,
 			}
 		} catch (error) {
