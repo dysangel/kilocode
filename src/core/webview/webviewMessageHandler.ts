@@ -3118,5 +3118,17 @@ export const webviewMessageHandler = async (
 			vscode.window.showWarningMessage(t("common:mdm.info.organization_requires_auth"))
 			break
 		}
+		// mash_code_change: Handle MashAttention debug actions
+		case "mashAttention": {
+			const { getMashAttentionDebugHandler } = await import(
+				"../../services/mashattention/MashAttentionDebugHandler"
+			)
+			const debugHandler = getMashAttentionDebugHandler()
+			debugHandler.setWebview(provider.webview)
+			if (message.action) {
+				await debugHandler.handleAction(message.action)
+			}
+			break
+		}
 	}
 }

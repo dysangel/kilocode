@@ -22,6 +22,7 @@ export class MashAttentionService {
 	 */
 	async initialize(): Promise<boolean> {
 		try {
+			console.log("[MashAttention] Checking server at", this.baseUrl)
 			this.isAvailable = await detectMashAttention(this.baseUrl, 1000)
 			if (this.isAvailable) {
 				this.client = new MashAttentionClient({
@@ -38,7 +39,8 @@ export class MashAttentionService {
 		} catch (error) {
 			console.error("[MashAttention] Initialization failed:", error)
 			this.isAvailable = false
-			return false
+			// Re-throw so the debug handler can catch and display it
+			throw error
 		}
 	}
 

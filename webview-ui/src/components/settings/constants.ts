@@ -92,3 +92,4 @@ export const PROVIDERS = [
 ].sort((a, b) => a.label.localeCompare(b.label))
 
 PROVIDERS.unshift({ value: "kilocode", label: "Kilo Code" }) // kilocode_change
+PROVIDERS.unshift({ value: "mashattention", label: "MashAttention (Local)" }) // mash_code_change

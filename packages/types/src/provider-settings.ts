@@ -61,6 +61,7 @@ export const providerNames = [
 	"virtual-quota-fallback",
 	"qwen-code",
 	// kilocode_change end
+	"mashattention", // mash_code_change
 	"huggingface",
 	"cerebras",
 	"sambanova",
@@ -141,6 +142,15 @@ const glamaSchema = baseProviderSettingsSchema.extend({
 export const openRouterProviderDataCollectionSchema = z.enum(["allow", "deny"])
 export const openRouterProviderSortSchema = z.enum(["price", "throughput", "latency"])
 // kilocode_change end
+
+// mash_code_change start
+const mashAttentionSchema = baseProviderSettingsSchema.extend({
+	mashAttentionEndpoint: z.string().optional(),
+	mashAttentionEnabled: z.boolean().optional(),
+	mashAttentionModelId: z.string().optional(),
+	mashAttentionApiKey: z.string().optional(), // For the underlying LLM provider
+})
+// mash_code_change end
 
 const openRouterSchema = baseProviderSettingsSchema.extend({
 	openRouterApiKey: z.string().optional(),
@@ -398,6 +408,7 @@ export const providerSettingsSchemaDiscriminated = z.discriminatedUnion("apiProv
 	virtualQuotaFallbackSchema.merge(z.object({ apiProvider: z.literal("virtual-quota-fallback") })),
 	qwenCodeSchema.merge(z.object({ apiProvider: z.literal("qwen-code") })),
 	// kilocode_change end
+	mashAttentionSchema.merge(z.object({ apiProvider: z.literal("mashattention") })), // mash_code_change
 	groqSchema.merge(z.object({ apiProvider: z.literal("groq") })),
 	huggingFaceSchema.merge(z.object({ apiProvider: z.literal("huggingface") })),
 	chutesSchema.merge(z.object({ apiProvider: z.literal("chutes") })),
@@ -431,6 +442,7 @@ export const providerSettingsSchema = z.object({
 	...virtualQuotaFallbackSchema.shape,
 	...qwenCodeSchema.shape,
 	// kilocode_change end
+	...mashAttentionSchema.shape, // mash_code_change
 	...openAiNativeSchema.shape,
 	...mistralSchema.shape,
 	...deepSeekSchema.shape,
@@ -599,6 +611,7 @@ export const MODELS_BY_PROVIDER: Record<
 	"virtual-quota-fallback": { id: "virtual-quota-fallback", label: "Virtual Quota Fallback", models: [] },
 	"qwen-code": { id: "qwen-code", label: "Qwen Code", models: [] },
 	// kilocode_change end
+	mashattention: { id: "mashattention", label: "MashAttention", models: [] }, // mash_code_change
 }
 
 export const dynamicProviders = [
@@ -612,6 +625,7 @@ export const dynamicProviders = [
 	"kilocode",
 	"virtual-quota-fallback",
 	// kilocode_change end
+	"mashattention", // mash_code_change
 ] as const satisfies readonly ProviderName[]
 
 export type DynamicProvider = (typeof dynamicProviders)[number]

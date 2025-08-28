@@ -114,6 +114,7 @@ import { RateLimitSecondsControl } from "./RateLimitSecondsControl"
 import { ConsecutiveMistakeLimitControl } from "./ConsecutiveMistakeLimitControl"
 import { BedrockCustomArn } from "./providers/BedrockCustomArn"
 import { KiloCode } from "../kilocode/settings/providers/KiloCode" // kilocode_change
+import MashAttention from "../kilocode/settings/providers/MashAttention" // mash_code_change
 import { buildDocLink } from "@src/utils/docLinks"
 import { KiloProviderRouting } from "./providers/KiloProviderRouting"
 
@@ -483,6 +484,16 @@ const ApiOptions = ({
 				/>
 			)}
 			{/* kilocode_change end */}
+
+			{/* mash_code_change start */}
+			{selectedProvider === "mashattention" && (
+				<MashAttention
+					apiConfiguration={apiConfiguration}
+					setApiConfigurationField={setApiConfigurationField}
+					errorMessage={modelValidationError}
+				/>
+			)}
+			{/* mash_code_change end */}
 
 			{selectedProvider === "openrouter" && (
 				<OpenRouter

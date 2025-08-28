@@ -69,10 +69,16 @@ export class MashAttentionClient {
 			return response.data
 		} catch (error) {
 			this.isHealthy = false
-			if (this.config.debug) {
+			// Always log for debugging during development
+			if (this.config.debug !== false) {
 				console.error("[MashAttention] Health check failed:", error)
+				if (axios.isAxiosError(error)) {
+					console.error("[MashAttention] URL:", this.config.baseUrl + "/health")
+					console.error("[MashAttention] Error code:", error.code)
+					console.error("[MashAttention] Error message:", error.message)
+				}
 			}
-			return null
+			throw error // Re-throw to be caught by handler
 		}
 	}
 
@@ -85,8 +91,13 @@ export class MashAttentionClient {
 			return this.isHealthy
 		}
 
-		const health = await this.checkHealth()
-		return health !== null && health.status === "healthy"
+		try {
+			const health = await this.checkHealth()
+			return health !== null && health.status === "healthy"
+		} catch (error) {
+			console.error("[MashAttention] isAvailable check failed")
+			return false
+		}
 	}
 
 	/**

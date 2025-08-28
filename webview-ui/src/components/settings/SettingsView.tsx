@@ -25,6 +25,7 @@ import {
 	Bot, // kilocode_change
 	MessageSquare,
 	Monitor,
+	Zap, // mash_code_change
 	LucideIcon,
 } from "lucide-react"
 
@@ -76,6 +77,7 @@ import { cn } from "@/lib/utils"
 import McpView from "../kilocodeMcp/McpView" // kilocode_change
 import deepEqual from "fast-deep-equal" // kilocode_change
 import { GhostServiceSettingsView } from "../kilocode/settings/GhostServiceSettings" // kilocode_change
+import { MashAttentionDebug } from "./MashAttentionDebug" // mash_code_change
 
 export const settingsTabsContainer = "flex flex-1 overflow-hidden [&.narrow_.tab-label]:hidden"
 export const settingsTabList =
@@ -101,6 +103,7 @@ const sectionNames = [
 	"experimental",
 	"language",
 	"mcp",
+	"mashAttention", // mash_code_change
 	"about",
 ] as const
 
@@ -516,6 +519,7 @@ const SettingsView = forwardRef<SettingsViewRef, SettingsViewProps>(({ onDone, t
 			{ id: "experimental", icon: FlaskConical },
 			{ id: "language", icon: Globe },
 			{ id: "mcp", icon: Server },
+			{ id: "mashAttention", icon: Zap }, // mash_code_change
 			{ id: "about", icon: Info },
 		],
 		[extensionState.experiments?.inlineAssist], // kilocode_change
@@ -628,7 +632,9 @@ const SettingsView = forwardRef<SettingsViewRef, SettingsViewProps>(({ onDone, t
 											? t(`kilocode:settings.sections.mcp`)
 											: id === "ghost"
 												? t(`kilocode:ghost.title`)
-												: t(`settings:sections.${id}`)}
+												: id === "mashAttention"
+													? "MashAttention"
+													: t(`settings:sections.${id}`)}
 									</span>
 								</div>
 							</TabTrigger>
@@ -649,7 +655,9 @@ const SettingsView = forwardRef<SettingsViewRef, SettingsViewProps>(({ onDone, t
 													? t(`kilocode:settings.sections.mcp`)
 													: id === "ghost"
 														? t(`kilocode:ghost.title`)
-														: t(`settings:sections.${id}`)}
+														: id === "mashAttention"
+															? "MashAttention"
+															: t(`settings:sections.${id}`)}
 											</p>
 										</TooltipContent>
 									</Tooltip>
@@ -657,8 +665,8 @@ const SettingsView = forwardRef<SettingsViewRef, SettingsViewProps>(({ onDone, t
 							)
 						} else {
 							// Render trigger directly; TabList will inject onSelect via cloning
-							// Ensure the element passed to TabList has the key
-							return React.cloneElement(triggerComponent, { key: id })
+							// Return the trigger with key already set
+							return triggerComponent
 						}
 					})}
 				</TabList>
@@ -863,6 +871,10 @@ const SettingsView = forwardRef<SettingsViewRef, SettingsViewProps>(({ onDone, t
 					{/* kilocode_change */}
 					{/* MCP Section */}
 					{activeTab === "mcp" && <McpView />}
+
+					{/* mash_code_change */}
+					{/* MashAttention Debug Section */}
+					{activeTab === "mashAttention" && <MashAttentionDebug />}
 
 					{/* About Section */}
 					{activeTab === "about" && (

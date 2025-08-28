@@ -262,6 +262,7 @@ export interface WebviewMessage {
 		| "createCommand"
 		| "insertTextIntoTextarea"
 		| "showMdmAuthRequiredNotification"
+		| "mashAttention" // mash_code_change
 	text?: string
 	editedMessageContent?: string
 	tab?: "settings" | "history" | "mcp" | "modes" | "chat" | "marketplace" | "account"
@@ -292,6 +293,7 @@ export interface WebviewMessage {
 	ruleType?: string // kilocode_change
 	notificationId?: string // kilocode_change
 	// kilocode_change end
+	action?: string // mash_code_change - for MashAttention debug actions
 	serverName?: string
 	toolName?: string
 	alwaysAllow?: boolean
