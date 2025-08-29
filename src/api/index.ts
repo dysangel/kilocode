@@ -34,6 +34,7 @@ import {
 	VirtualQuotaFallbackHandler,
 	GeminiCliHandler,
 	QwenCodeHandler,
+	MashAttentionHandler,
 	// kilocode_change end
 	ClaudeCodeHandler,
 	SambaNovaHandler,
@@ -46,6 +47,7 @@ import {
 } from "./providers"
 // kilocode_change start
 import { KilocodeOpenrouterHandler } from "./providers/kilocode-openrouter"
+import { getMashAttentionModeManager } from "../services/mashattention"
 // kilocode_change end
 import { NativeOllamaHandler } from "./providers/native-ollama"
 
@@ -85,13 +87,34 @@ export interface ApiHandler {
 	countTokens(content: Array<Anthropic.Messages.ContentBlockParam>): Promise<number>
 }
 
+/**
+ * Check if MashAttention should be used for this configuration
+ */
+function shouldUseMashAttention(options: any): boolean {
+	// Check if MashAttention is explicitly disabled
+	if (options.mashattentionEnabled === false) {
+		return false
+	}
+
+	// Check if MashAttention server is available
+	const manager = getMashAttentionModeManager()
+	return manager.isInitialized()
+}
+
 export function buildApiHandler(configuration: ProviderSettings): ApiHandler {
 	const { apiProvider, ...options } = configuration
 
 	switch (apiProvider) {
 		// kilocode_change start
 		case "kilocode":
+			// Check if MashAttention is available and should be used
+			// This provides transparent acceleration when using local models
+			if (shouldUseMashAttention(options)) {
+				return new MashAttentionHandler(options)
+			}
 			return new KilocodeOpenrouterHandler(options)
+		case "mashattention":
+			return new MashAttentionHandler(options)
 		case "gemini-cli":
 			return new GeminiCliHandler(options)
 		case "virtual-quota-fallback":

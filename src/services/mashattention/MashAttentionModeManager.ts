@@ -53,6 +53,13 @@ export class MashAttentionModeManager {
 	}
 
 	/**
+	 * Check if the manager is initialized with an active session
+	 */
+	isInitialized(): boolean {
+		return this.sessionId !== null
+	}
+
+	/**
 	 * Initialize the manager and create a session
 	 */
 	async initialize(): Promise<boolean> {
