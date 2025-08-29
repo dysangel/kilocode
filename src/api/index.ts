@@ -87,31 +87,12 @@ export interface ApiHandler {
 	countTokens(content: Array<Anthropic.Messages.ContentBlockParam>): Promise<number>
 }
 
-/**
- * Check if MashAttention should be used for this configuration
- */
-function shouldUseMashAttention(options: any): boolean {
-	// Check if MashAttention is explicitly disabled
-	if (options.mashattentionEnabled === false) {
-		return false
-	}
-
-	// Check if MashAttention server is available
-	const manager = getMashAttentionModeManager()
-	return manager.isInitialized()
-}
-
 export function buildApiHandler(configuration: ProviderSettings): ApiHandler {
 	const { apiProvider, ...options } = configuration
 
 	switch (apiProvider) {
 		// kilocode_change start
 		case "kilocode":
-			// Check if MashAttention is available and should be used
-			// This provides transparent acceleration when using local models
-			if (shouldUseMashAttention(options)) {
-				return new MashAttentionHandler(options)
-			}
 			return new KilocodeOpenrouterHandler(options)
 		case "mashattention":
 			return new MashAttentionHandler(options)
