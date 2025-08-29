@@ -237,8 +237,10 @@ export class MashAttentionModeManager {
 		const requiredShards = this.getRequiredShardsForMode(mode)
 
 		// Get current active shards
-		const status = await this.client.getSessionStatus(this.sessionId)
-		const currentShardIds = status?.active_shards || []
+		// TODO: Re-enable when server implements /sessions/{id}/status endpoint
+		// const status = await this.client.getSessionStatus(this.sessionId)
+		// const currentShardIds = status?.active_shards || []
+		const currentShardIds: string[] = [] // For now, assume empty
 
 		// Determine shards to add/remove
 		const toAdd: string[] = []

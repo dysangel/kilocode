@@ -7,6 +7,7 @@ import { getMashAttentionModeManager } from "../../services/mashattention/MashAt
 import { GenerateRequest } from "../../services/mashattention/types"
 import { BaseProvider } from "./base-provider"
 import { ApiHandlerOptions } from "../../shared/api"
+import { mashLogger } from "../../services/mashattention/MashAttentionLogger"
 import axios from "axios"
 
 /**
@@ -28,7 +29,7 @@ export class MashAttentionHandler extends BaseProvider implements ApiHandler {
 
 		// Use configured baseUrl or default to localhost
 		this.baseUrl = options.mashattentionBaseUrl || "http://localhost:8888"
-		console.log(`[MashAttention] Initializing with baseUrl: ${this.baseUrl}`)
+		mashLogger.info(`Initializing MashAttention provider`, { baseUrl: this.baseUrl })
 
 		// Initialize client
 		this.client = new MashAttentionClient({
@@ -53,18 +54,18 @@ export class MashAttentionHandler extends BaseProvider implements ApiHandler {
 
 	private async checkServerHealth(): Promise<void> {
 		try {
-			console.log(`[MashAttention] Checking server health at ${this.baseUrl}/health`)
+			mashLogger.debug(`Checking server health at ${this.baseUrl}/health`)
 			const health = await this.client.checkHealth()
 			this.serverHealthy = health.status === "healthy"
 
 			if (this.serverHealthy) {
-				console.log(`[MashAttention] ✅ Server healthy! Model: ${health.model}`)
+				mashLogger.info(`Server healthy! Model: ${health.model}`)
 			} else {
-				console.error(`[MashAttention] ❌ Server unhealthy: ${health.status}`)
+				mashLogger.error(`Server unhealthy`, { status: health.status })
 			}
 		} catch (error) {
 			this.serverHealthy = false
-			console.error("[MashAttention] ❌ Server not reachable:", error)
+			mashLogger.error(`Server not reachable`, error)
 		}
 	}
 
@@ -73,10 +74,11 @@ export class MashAttentionHandler extends BaseProvider implements ApiHandler {
 		messages: Anthropic.Messages.MessageParam[],
 		metadata?: ApiHandlerCreateMessageMetadata,
 	): ApiStream {
-		console.log(`[MashAttention] createMessage called with:`)
-		console.log(`  - System prompt length: ${systemPrompt.length}`)
-		console.log(`  - Messages count: ${messages.length}`)
-		console.log(`  - Metadata:`, metadata)
+		mashLogger.debug(`Creating message`, {
+			systemPromptLength: systemPrompt.length,
+			messageCount: messages.length,
+			metadata,
+		})
 
 		return this.streamResponse(systemPrompt, messages, metadata)
 	}
@@ -86,19 +88,19 @@ export class MashAttentionHandler extends BaseProvider implements ApiHandler {
 		messages: Anthropic.Messages.MessageParam[],
 		metadata?: ApiHandlerCreateMessageMetadata,
 	): AsyncGenerator<ApiStreamChunk> {
-		console.log(`[MashAttention] Starting stream response...`)
-
 		// FAIL LOUDLY if server is not available
 		if (!this.serverHealthy) {
-			console.log(`[MashAttention] Server not healthy, rechecking...`)
+			mashLogger.warn(`Server not healthy, rechecking...`)
 			// Re-check once in case server just started
 			await this.checkServerHealth()
 			if (!this.serverHealthy) {
-				console.error(`[MashAttention] Server still not healthy, failing loudly`)
+				const errorMessage = `MashAttention server is not running!\n\nPlease start the server:\n1. Navigate to the MashAttention directory\n2. Run: python mashattention/server/shard_manager.py\n3. Wait for "Server ready" message\n4. Try again\n\nServer URL: ${this.baseUrl}`
+
+				mashLogger.error(errorMessage)
 				yield {
 					type: "error",
 					error: "MASHATTENTION_SERVER_UNAVAILABLE",
-					message: `❌ MashAttention server is not running!\n\nPlease start the server:\n1. Navigate to the MashAttention directory\n2. Run: python mashattention/server/shard_manager.py\n3. Wait for "Server ready" message\n4. Try again\n\nServer URL: ${this.baseUrl}`,
+					message: errorMessage,
 				}
 				return
 			}
@@ -108,48 +110,48 @@ export class MashAttentionHandler extends BaseProvider implements ApiHandler {
 			// Get or initialize the session
 			const manager = getMashAttentionModeManager()
 			let sessionId = manager.getSessionId()
-			console.log(`[MashAttention] Current session ID: ${sessionId || "none"}`)
 
 			if (!sessionId) {
-				console.log(`[MashAttention] No session, initializing...`)
+				mashLogger.info(`No session found, initializing...`)
 				// Initialize session if not already done
 				const initialized = await manager.initialize()
 				if (!initialized) {
-					console.error(`[MashAttention] Failed to initialize session`)
+					const errorMessage = `Failed to initialize MashAttention session!\n\nThe server is running but session creation failed.\nCheck the server logs for errors.`
+					mashLogger.error(errorMessage)
 					yield {
 						type: "error",
 						error: "MASHATTENTION_INIT_FAILED",
-						message: `❌ Failed to initialize MashAttention session!\n\nThe server is running but session creation failed.\nCheck the server logs for errors.`,
+						message: errorMessage,
 					}
 					return
 				}
 				sessionId = manager.getSessionId()
-				console.log(`[MashAttention] Session initialized: ${sessionId}`)
+				mashLogger.info(`Session initialized`, { sessionId })
+			} else {
+				mashLogger.debug(`Using existing session`, { sessionId })
 			}
 
 			// Handle mode switching if metadata includes mode
 			if (metadata?.mode && metadata.mode !== manager.getCurrentMode()) {
-				console.log(`[MashAttention] Switching mode from ${manager.getCurrentMode()} to ${metadata.mode}`)
+				mashLogger.info(`Switching mode`, {
+					from: manager.getCurrentMode(),
+					to: metadata.mode,
+				})
 				await manager.switchMode(metadata.mode)
 			}
 
 			// Build the generate request
 			const request = this.buildGenerateRequest(systemPrompt, messages, metadata, sessionId!)
-			console.log(`[MashAttention] Generate request:`, {
-				session_id: request.session_id,
-				prompt_length: request.prompt.length,
-				max_tokens: request.max_tokens,
-				temperature: request.temperature,
-				stream: request.stream,
-			})
 
-			// Log first 500 chars of prompt for debugging
-			console.log(`[MashAttention] Prompt preview: ${request.prompt.substring(0, 500)}...`)
+			mashLogger.debug(`Sending generate request`, {
+				sessionId: request.session_id,
+				promptLength: request.prompt.length,
+				maxTokens: request.max_tokens,
+				temperature: request.temperature,
+			})
 
 			// Make the streaming request
 			const url = `${this.baseUrl}/generate`
-			console.log(`[MashAttention] POSTing to ${url}`)
-
 			const response = await axios.post(url, request, {
 				responseType: "stream",
 				headers: {
@@ -160,13 +162,14 @@ export class MashAttentionHandler extends BaseProvider implements ApiHandler {
 				timeout: 0,
 			})
 
-			console.log(`[MashAttention] Got response stream, processing...`)
+			mashLogger.debug(`Received response stream`)
 
 			let inputTokens = 0
 			let outputTokens = 0
 			let buffer = ""
 			let totalChunks = 0
 			let textChunks = 0
+			let firstChunkLogged = false
 
 			// Process the stream
 			for await (const chunk of response.data) {
@@ -181,36 +184,36 @@ export class MashAttentionHandler extends BaseProvider implements ApiHandler {
 				for (const line of lines) {
 					if (!line.trim()) continue
 
-					// Log raw line for debugging
-					if (totalChunks <= 5 || line.includes("error")) {
-						console.log(`[MashAttention] Raw line: ${line.substring(0, 200)}`)
-					}
-
 					// Parse SSE format
 					if (line.startsWith("data: ")) {
 						const dataStr = line.slice(6)
 
 						// Check for [DONE] signal
 						if (dataStr === "[DONE]") {
-							console.log(`[MashAttention] Received [DONE] signal`)
+							mashLogger.debug(`Stream complete`, {
+								totalChunks,
+								textChunks,
+								inputTokens,
+								outputTokens,
+							})
 							break
 						}
 
 						try {
 							const data = JSON.parse(dataStr)
 
-							// Log the parsed data structure
-							if (textChunks === 0) {
-								console.log(`[MashAttention] First parsed data:`, data)
+							// Log first chunk structure for debugging
+							if (!firstChunkLogged && data.text !== undefined) {
+								firstChunkLogged = true
+								mashLogger.debug(`First text chunk received`, {
+									hasText: !!data.text,
+									textLength: data.text?.length,
+								})
 							}
 
 							// Handle different event types from the server
 							if (data.text !== undefined) {
 								textChunks++
-								if (textChunks <= 3) {
-									console.log(`[MashAttention] Text chunk ${textChunks}: "${data.text}"`)
-								}
-
 								yield {
 									type: "text",
 									text: data.text,
@@ -219,7 +222,7 @@ export class MashAttentionHandler extends BaseProvider implements ApiHandler {
 							}
 
 							if (data.error) {
-								console.error(`[MashAttention] Server error:`, data)
+								mashLogger.error(`Server returned error`, data)
 								yield {
 									type: "error",
 									error: data.error,
@@ -228,38 +231,34 @@ export class MashAttentionHandler extends BaseProvider implements ApiHandler {
 							}
 
 							if (data.usage) {
-								console.log(`[MashAttention] Usage data:`, data.usage)
 								inputTokens = data.usage.input_tokens || inputTokens
 								outputTokens = data.usage.output_tokens || outputTokens
 							}
 						} catch (e) {
-							console.error(`[MashAttention] Failed to parse JSON: ${e}`)
-							console.error(`[MashAttention] Raw data: ${dataStr.substring(0, 500)}`)
+							mashLogger.error(`Failed to parse streaming data`, {
+								error: e,
+								dataPreview: dataStr.substring(0, 200),
+							})
 						}
 					} else if (line.startsWith("event:")) {
 						// Log SSE events
-						console.log(`[MashAttention] SSE event: ${line}`)
+						mashLogger.debug(`SSE event received: ${line}`)
 					}
 				}
 			}
 
-			console.log(`[MashAttention] Stream complete. Total chunks: ${totalChunks}, Text chunks: ${textChunks}`)
-
 			// Send final usage stats
 			if (inputTokens > 0 || outputTokens > 0) {
-				console.log(`[MashAttention] Sending usage: input=${inputTokens}, output=${outputTokens}`)
 				yield {
 					type: "usage",
 					inputTokens,
 					outputTokens,
 				}
-			} else {
-				console.warn(`[MashAttention] No usage data received`)
 			}
 
 			// If we got no text chunks at all, that's a problem
 			if (textChunks === 0) {
-				console.error(`[MashAttention] ⚠️ No text chunks received from server!`)
+				mashLogger.warn(`No text chunks received from server`)
 				yield {
 					type: "error",
 					error: "NO_RESPONSE",
@@ -267,22 +266,29 @@ export class MashAttentionHandler extends BaseProvider implements ApiHandler {
 				}
 			}
 		} catch (error) {
-			console.error("[MashAttention] Stream error:", error)
-
 			// Check if this is a connection error
 			if (axios.isAxiosError(error)) {
-				console.error(`[MashAttention] Axios error details:`, {
+				const errorDetails = {
 					code: error.code,
-					message: error.message,
-					response: error.response?.data,
 					status: error.response?.status,
-				})
+					statusText: error.response?.statusText,
+					data: error.response?.data,
+					url: error.config?.url,
+				}
+
+				mashLogger.error(`Request failed`, errorDetails)
 
 				if (error.code === "ECONNREFUSED") {
 					yield {
 						type: "error",
 						error: "MASHATTENTION_CONNECTION_FAILED",
-						message: `❌ Cannot connect to MashAttention server!\n\nThe server appears to be down.\nPlease start it with: python mashattention/server/shard_manager.py`,
+						message: `Cannot connect to MashAttention server!\n\nThe server appears to be down.\nPlease start it with: python mashattention/server/shard_manager.py`,
+					}
+				} else if (error.response?.status === 404) {
+					yield {
+						type: "error",
+						error: "ENDPOINT_NOT_FOUND",
+						message: `Server endpoint not found (404).\n\nThe server may be running an incompatible version.\nEndpoint: ${error.config?.url}`,
 					}
 				} else if (error.response) {
 					// Server returned an error response
@@ -299,6 +305,7 @@ export class MashAttentionHandler extends BaseProvider implements ApiHandler {
 					}
 				}
 			} else {
+				mashLogger.error(`Unexpected error`, error)
 				yield {
 					type: "error",
 					error: error instanceof Error ? error.message : String(error),
@@ -381,7 +388,7 @@ export class MashAttentionHandler extends BaseProvider implements ApiHandler {
 	 * This is a MashAttention-specific feature for managing context
 	 */
 	async includeFile(path: string, content: string): Promise<void> {
-		console.log(`[MashAttention] Including file: ${path}`)
+		mashLogger.info(`Including file as shard`, { path })
 		const manager = getMashAttentionModeManager()
 		const sessionId = manager.getSessionId()
 
@@ -401,18 +408,18 @@ export class MashAttentionHandler extends BaseProvider implements ApiHandler {
 			},
 		})
 
-		console.log(`[MashAttention] Created file shard: ${shard.id}`)
+		mashLogger.info(`Created file shard`, { shardId: shard.id, path })
 
 		// Add it to the session
 		await this.client.mashShard(sessionId, shard.id)
-		console.log(`[MashAttention] Added file shard to session`)
+		mashLogger.debug(`Added file shard to session`)
 	}
 
 	/**
 	 * Remove a file shard from the current session
 	 */
 	async excludeFile(path: string): Promise<void> {
-		console.log(`[MashAttention] Excluding file: ${path}`)
+		mashLogger.info(`Excluding file from session`, { path })
 		const manager = getMashAttentionModeManager()
 		const sessionId = manager.getSessionId()
 
@@ -423,6 +430,6 @@ export class MashAttentionHandler extends BaseProvider implements ApiHandler {
 		// Find the shard for this file
 		// This would need to track path -> shardId mapping
 		// For now, this is a placeholder
-		console.log(`[MashAttention] Would remove file shard for: ${path}`)
+		mashLogger.warn(`File exclusion not yet implemented`, { path })
 	}
 }
