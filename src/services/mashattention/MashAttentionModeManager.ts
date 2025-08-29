@@ -46,7 +46,10 @@ export class MashAttentionModeManager {
 			projectId: config.projectId || "default",
 		}
 
-		this.client = new MashAttentionClient({ baseURL: this.config.baseUrl })
+		this.client = new MashAttentionClient({
+			baseUrl: this.config.baseUrl, // Fixed: baseURL -> baseUrl
+			debug: true, // Enable debug logging
+		})
 	}
 
 	/**
@@ -63,7 +66,7 @@ export class MashAttentionModeManager {
 
 			// Create a new session
 			const session = await this.client.createSession({
-				model: "qwen2.5-coder:7b", // TODO: Make configurable
+				name: "mash-code-session",
 				project_id: this.config.projectId,
 			})
 
@@ -176,12 +179,12 @@ export class MashAttentionModeManager {
 			shardId: shard.id,
 			category: "system",
 			mode: modeSlug,
-			tokenCount: shard.token_count || 0,
+			tokenCount: shard.tokens || 0,
 			hash: hash,
 		}
 
 		this.modeShards.set(modeSlug, modeShard)
-		console.log(`Created system shard for ${modeSlug} mode: ${shard.id} (${shard.token_count} tokens)`)
+		console.log(`Created system shard for ${modeSlug} mode: ${shard.id} (${shard.tokens} tokens)`)
 
 		return shard.id
 	}
@@ -251,7 +254,7 @@ export class MashAttentionModeManager {
 
 		// Update mash if needed
 		if (toAdd.length > 0 || toRemove.length > 0) {
-			await this.client.updateMash(this.sessionId, {
+			await this.client.mashShards(this.sessionId, {
 				add: toAdd,
 				remove: toRemove,
 			})
@@ -319,7 +322,7 @@ export class MashAttentionModeManager {
 			shardId: shard.id,
 			category: category,
 			mode: this.currentMode,
-			tokenCount: shard.token_count || 0,
+			tokenCount: shard.tokens || 0,
 			hash: shard.content_hash,
 		}
 

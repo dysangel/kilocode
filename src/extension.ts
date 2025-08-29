@@ -114,6 +114,26 @@ export async function activate(context: vscode.ExtensionContext) {
 	// Initialize terminal shell execution handlers.
 	TerminalRegistry.initialize()
 
+	// Initialize MashAttention if available
+	try {
+		const { getMashAttentionModeManager } = await import("./services/mashattention")
+		const mashManager = getMashAttentionModeManager()
+		const initialized = await mashManager.initialize()
+		if (initialized) {
+			outputChannel.appendLine("[MashAttention] Successfully initialized KV cache management")
+			context.subscriptions.push({
+				dispose: () => {
+					const { disposeMashAttentionModeManager } = require("./services/mashattention")
+					disposeMashAttentionModeManager()
+				},
+			})
+		} else {
+			outputChannel.appendLine("[MashAttention] Server not available - running without KV cache optimization")
+		}
+	} catch (error) {
+		outputChannel.appendLine(`[MashAttention] Failed to initialize: ${error}`)
+	}
+
 	// Get default commands from configuration.
 	const defaultCommands = vscode.workspace.getConfiguration(Package.name).get<string[]>("allowedCommands") || []
 

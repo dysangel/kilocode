@@ -1124,6 +1124,19 @@ export class ClineProvider
 
 				// Only update the task's mode after successful persistence
 				;(cline as any)._taskMode = newMode
+
+				// Switch MashAttention mode if available
+				try {
+					const { getMashAttentionModeManager } = await import("../../services/mashattention")
+					const mashManager = getMashAttentionModeManager()
+					if (mashManager.getSessionId()) {
+						await mashManager.switchMode(newMode)
+						this.outputChannel.appendLine(`[MashAttention] Switched to ${newMode} mode`)
+					}
+				} catch (mashError) {
+					// MashAttention not available or failed, continue without it
+					this.outputChannel.appendLine(`[MashAttention] Mode switch failed: ${mashError}`)
+				}
 			} catch (error) {
 				// If persistence fails, log the error but don't update the in-memory state
 				this.log(

@@ -63,7 +63,7 @@ async function testSessionWithGeneration() {
 		const status = await client.getSessionStatus(session.session_id)
 		console.log(`   Message count: ${status.message_count}`)
 		console.log(`   Window usage: ${status.window_usage} / ${status.window_size} tokens`)
-		console.log(`   Active shards: ${status.active_shards.map((s) => s.name).join(", ")}\n`)
+		console.log(`   Active shards: ${status.active_shards.join(", ")}\n`)
 
 		// Step 5: Clean up - delete the session
 		console.log("4. Cleaning up session...")

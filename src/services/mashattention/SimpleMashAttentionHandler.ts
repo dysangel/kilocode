@@ -33,6 +33,18 @@ class SimpleMashAttentionHandler {
 				case "deleteShard":
 					return await this.deleteShard(data.shardId)
 
+				case "getModeInfo":
+					return await this.getModeInfo()
+
+				case "getSessionInfo":
+					return await this.getSessionInfo()
+
+				case "listShards":
+					return await this.listShards(data)
+
+				case "getShardDetails":
+					return await this.getShardDetails(data.shardId)
+
 				default:
 					return { success: false, message: `Unknown action: ${action}` }
 			}
@@ -66,10 +78,12 @@ class SimpleMashAttentionHandler {
 			const response = await axios.post(`${this.baseUrl}/sessions/create`, {
 				model: "qwen2.5-coder:7b",
 			})
+			const data = response.data
 			return {
 				success: true,
-				sessionId: response.data.session_id,
-				message: `Session created: ${response.data.session_id}`,
+				sessionId: data.session_id,
+				windowSize: data.window_size,
+				message: `Session created: ${data.session_id} (window: ${data.window_size} tokens)`,
 			}
 		} catch (error) {
 			return {
@@ -87,10 +101,14 @@ class SimpleMashAttentionHandler {
 	private async createTestShard() {
 		try {
 			const response = await axios.post(`${this.baseUrl}/shards/create`, {
-				name: "test_shard",
-				category: "scratchpad",
-				content: `Test shard created at ${new Date().toISOString()}\nThis is a test from the debug panel.`,
-				metadata: { source: "debug_panel" },
+				name: "temp_debug_test",
+				category: "scratchpad", // Using scratchpad as temporary category
+				content: `[TEMPORARY TEST SHARD]\nCreated at ${new Date().toISOString()}\nThis is a temporary test shard from the debug panel.\nIt should be deleted after testing.`,
+				metadata: {
+					source: "debug_panel",
+					temporary: true,
+					purpose: "testing",
+				},
 			})
 			return {
 				success: true,
@@ -110,13 +128,16 @@ class SimpleMashAttentionHandler {
 			const response = await axios.post(`${this.baseUrl}/sessions/${sessionId}/mash`, {
 				add: [shardId],
 			})
-			// Check if the operation was successful based on response status and data
-			const hasActiveShards = response.data.active_shards && response.data.active_shards.length > 0
-			const success = response.status === 200 && hasActiveShards
+
+			const data = response.data
 
 			return {
-				success: success,
-				message: `Shard added. Active: ${response.data.active_shards?.length || 0}, Tokens: ${response.data.total_tokens || 0}`,
+				success: true,
+				message: `Shard added. Active: ${data.active_shards.length}, Tokens: ${data.total_context_tokens}`,
+				activeShards: data.active_shards,
+				totalTokens: data.total_context_tokens,
+				shardsAdded: data.shards_added,
+				shardsAddedCount: data.shards_added_count,
 			}
 		} catch (error) {
 			return {
@@ -134,6 +155,95 @@ class SimpleMashAttentionHandler {
 	private async deleteShard(shardId: string) {
 		await axios.delete(`${this.baseUrl}/shards/${shardId}`)
 		return { success: true }
+	}
+
+	private async getModeInfo() {
+		try {
+			const { getMashAttentionModeManager } = await import("./MashAttentionModeManager")
+			const manager = getMashAttentionModeManager()
+			const sessionId = manager.getSessionId()
+
+			if (!sessionId) {
+				return {
+					success: false,
+					message: "No active session",
+				}
+			}
+
+			const currentMode = manager.getCurrentMode()
+			const context = await manager.getModeContext()
+
+			return {
+				success: true,
+				mode: currentMode,
+				sessionId: sessionId,
+				systemShard: context?.systemShard,
+				contextShards: context?.contextShards || [],
+				windowSize: context?.windowSize || 0,
+			}
+		} catch (error) {
+			return {
+				success: false,
+				message: `Failed to get mode info: ${error}`,
+			}
+		}
+	}
+
+	private async getSessionInfo() {
+		try {
+			const { getMashAttentionModeManager } = await import("./MashAttentionModeManager")
+			const manager = getMashAttentionModeManager()
+			const sessionId = manager.getSessionId()
+
+			if (!sessionId) {
+				return {
+					success: false,
+					message: "No active session",
+				}
+			}
+
+			const response = await axios.get(`${this.baseUrl}/sessions/${sessionId}/status`)
+			return {
+				success: true,
+				...response.data,
+			}
+		} catch (error) {
+			return {
+				success: false,
+				message: `Failed to get session info: ${error}`,
+			}
+		}
+	}
+
+	private async listShards(params?: any) {
+		try {
+			const response = await axios.get(`${this.baseUrl}/shards/list`, { params })
+			return {
+				success: true,
+				shards: response.data.shards || [],
+				total: response.data.total || 0,
+			}
+		} catch (error) {
+			return {
+				success: false,
+				message: `Failed to list shards: ${error}`,
+			}
+		}
+	}
+
+	private async getShardDetails(shardId: string) {
+		try {
+			const response = await axios.get(`${this.baseUrl}/shards/${shardId}`)
+			return {
+				success: true,
+				...response.data,
+			}
+		} catch (error) {
+			return {
+				success: false,
+				message: `Failed to get shard details: ${error}`,
+			}
+		}
 	}
 }
 

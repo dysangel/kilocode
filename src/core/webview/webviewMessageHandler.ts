@@ -3122,10 +3122,10 @@ export const webviewMessageHandler = async (
 		case "mashAttention": {
 			// Handle MashAttention API requests from the webview
 			const handler = getSimpleMashAttentionHandler()
-			const result = await handler.handleMessage(message.action, message.data)
+			const result = await handler.handleMessage(message.action || "", message.data)
 
-			// Send result back to webview
-			provider.postMessageToWebview({
+			// Send result back to webview (using any to bypass type check for custom response)
+			;(provider as any).postMessageToWebview({
 				type: "mashattentionResponse",
 				requestId: message.requestId,
 				result,

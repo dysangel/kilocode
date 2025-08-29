@@ -73,8 +73,24 @@ class SimpleAPIClient {
 		await this.sendMessage("deleteSession", { sessionId })
 	}
 
-	async deleteShard(shardId: string): Promise<void> {
-		await this.sendMessage("deleteShard", { shardId })
+	async deleteShard(shardId: string): Promise<any> {
+		return this.sendMessage("deleteShard", { shardId })
+	}
+
+	async getModeInfo(): Promise<any> {
+		return this.sendMessage("getModeInfo")
+	}
+
+	async getSessionInfo(): Promise<any> {
+		return this.sendMessage("getSessionInfo")
+	}
+
+	async listShards(params?: any): Promise<any> {
+		return this.sendMessage("listShards", params)
+	}
+
+	async getShardDetails(shardId: string): Promise<any> {
+		return this.sendMessage("getShardDetails", { shardId })
 	}
 }
 
@@ -91,6 +107,10 @@ export const SimpleMashAttentionDebug: React.FC = () => {
 	const [sessionId, setSessionId] = useState<string | null>(null)
 	const [shardIds, setShardIds] = useState<string[]>([])
 	const [isWorking, setIsWorking] = useState(false)
+	const [modeInfo, setModeInfo] = useState<any>(null)
+	const [sessionInfo, setSessionInfo] = useState<any>(null)
+	const [_shardList, setShardList] = useState<any[]>([])
+	const [_selectedShard, setSelectedShard] = useState<any>(null)
 	const consoleRef = useRef<HTMLDivElement>(null)
 	const client = useRef(new SimpleAPIClient())
 
@@ -106,6 +126,15 @@ export const SimpleMashAttentionDebug: React.FC = () => {
 		testConnection()
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [])
+
+	// Refresh mode info periodically
+	useEffect(() => {
+		if (serverStatus === "connected") {
+			refreshModeInfo()
+			const interval = setInterval(refreshModeInfo, 5000) // Every 5 seconds
+			return () => clearInterval(interval)
+		}
+	}, [serverStatus])
 
 	const addLog = (level: LogEntry["level"], message: string, details?: any) => {
 		setLogs((prev) => [
@@ -215,6 +244,110 @@ export const SimpleMashAttentionDebug: React.FC = () => {
 		addLog("info", "Console cleared")
 	}
 
+	const refreshModeInfo = async () => {
+		try {
+			const info = await client.current.getModeInfo()
+			if (info.success) {
+				setModeInfo(info)
+			}
+
+			const sessionData = await client.current.getSessionInfo()
+			if (sessionData.success) {
+				setSessionInfo(sessionData)
+			}
+		} catch (error) {
+			console.error("Failed to refresh mode info:", error)
+		}
+	}
+
+	const listShards = async () => {
+		setIsWorking(true)
+		addLog("info", "Fetching shard list...")
+
+		const result = await client.current.listShards({ category: "scratchpad", limit: 100 }) // List scratchpad (temp) shards
+
+		if (result.success) {
+			setShardList(result.shards)
+			addLog("success", `✅ Found ${result.shards.length} shards (${result.total} total)`)
+
+			// Log shard summary
+			const categories = result.shards.reduce((acc: any, shard: any) => {
+				acc[shard.category] = (acc[shard.category] || 0) + 1
+				return acc
+			}, {})
+
+			addLog("info", `Categories: ${JSON.stringify(categories)}`)
+		} else {
+			addLog("error", `❌ ${result.message}`)
+		}
+
+		setIsWorking(false)
+	}
+
+	const _inspectShard = async (shardId: string) => {
+		setIsWorking(true)
+		addLog("info", `Inspecting shard ${shardId}...`)
+
+		const result = await client.current.getShardDetails(shardId)
+
+		if (result.success) {
+			setSelectedShard(result)
+			addLog("success", `✅ Shard details retrieved`)
+			addLog("info", `Name: ${result.name}`, {
+				category: result.category,
+				tokens: result.token_count,
+				created: result.created_at,
+				content_preview: result.content?.substring(0, 200) + "...",
+			})
+		} else {
+			addLog("error", `❌ ${result.message}`)
+		}
+
+		setIsWorking(false)
+	}
+
+	const clearAllShards = async () => {
+		if (!confirm("Are you sure you want to delete ALL shards? This cannot be undone!")) {
+			return
+		}
+
+		setIsWorking(true)
+		addLog("warning", "⚠️ Clearing all shards...")
+
+		// First, list all shards
+		const listResult = await client.current.listShards({ limit: 1000 })
+
+		if (!listResult.success) {
+			addLog("error", `❌ Failed to list shards: ${listResult.message}`)
+			setIsWorking(false)
+			return
+		}
+
+		addLog("info", `Found ${listResult.shards.length} shards to delete`)
+
+		// Delete each shard
+		let deleted = 0
+		let failed = 0
+
+		for (const shard of listResult.shards) {
+			try {
+				await client.current.deleteShard(shard.id)
+				deleted++
+				if (deleted % 10 === 0) {
+					addLog("info", `Deleted ${deleted}/${listResult.shards.length} shards...`)
+				}
+			} catch (error) {
+				failed++
+				addLog("warning", `Failed to delete shard ${shard.id}: ${error}`)
+			}
+		}
+
+		addLog("success", `✅ Deleted ${deleted} shards, ${failed} failed`)
+		setShardList([])
+		setShardIds([])
+		setIsWorking(false)
+	}
+
 	const getStatusIcon = () => {
 		switch (serverStatus) {
 			case "connected":
@@ -251,25 +384,50 @@ export const SimpleMashAttentionDebug: React.FC = () => {
 			<Section>
 				{/* Status Bar */}
 				<div className="mb-4 p-3 bg-vscode-editor-background rounded border border-vscode-panel-border">
-					<div className="flex items-center justify-between">
-						<div className="flex items-center gap-4">
-							<div className="flex items-center gap-2">
-								{getStatusIcon()}
-								<span className="text-sm">
-									Server: <strong>{serverStatus}</strong>
-								</span>
+					<div className="flex flex-col gap-2">
+						<div className="flex items-center justify-between">
+							<div className="flex items-center gap-4">
+								<div className="flex items-center gap-2">
+									{getStatusIcon()}
+									<span className="text-sm">
+										Server: <strong>{serverStatus}</strong>
+									</span>
+								</div>
+								{sessionId && (
+									<span className="text-sm opacity-70">
+										Session: <code className="text-xs">{sessionId.slice(0, 12)}...</code>
+									</span>
+								)}
+								{shardIds.length > 0 && (
+									<span className="text-sm opacity-70">
+										Shards: <strong>{shardIds.length}</strong>
+									</span>
+								)}
 							</div>
-							{sessionId && (
-								<span className="text-sm opacity-70">
-									Session: <code className="text-xs">{sessionId.slice(0, 12)}...</code>
-								</span>
-							)}
-							{shardIds.length > 0 && (
-								<span className="text-sm opacity-70">
-									Shards: <strong>{shardIds.length}</strong>
-								</span>
-							)}
 						</div>
+
+						{/* Mode Info */}
+						{modeInfo && modeInfo.success && (
+							<div className="flex items-center gap-4 text-sm opacity-80">
+								<span>
+									Mode: <strong className="text-blue-400">{modeInfo.mode}</strong>
+								</span>
+								{modeInfo.systemShard && (
+									<span>
+										System:{" "}
+										<code className="text-xs">{modeInfo.systemShard.tokenCount} tokens</code>
+									</span>
+								)}
+								<span>
+									Context: <strong>{modeInfo.contextShards.length}</strong> shards
+								</span>
+								{sessionInfo && (
+									<span>
+										Total: <strong>{sessionInfo.total_tokens || 0}</strong> tokens
+									</span>
+								)}
+							</div>
+						)}
 					</div>
 				</div>
 
@@ -301,7 +459,7 @@ export const SimpleMashAttentionDebug: React.FC = () => {
 							disabled={isWorking || !sessionId}
 							className="flex items-center gap-1">
 							<Zap className="w-3 h-3" />
-							Create Test Shard
+							Create Temp Shard
 						</Button>
 						<Button
 							variant="secondary"
@@ -311,6 +469,24 @@ export const SimpleMashAttentionDebug: React.FC = () => {
 							className="flex items-center gap-1">
 							<Trash2 className="w-3 h-3" />
 							Reset All
+						</Button>
+						<Button
+							variant="secondary"
+							size="sm"
+							onClick={listShards}
+							disabled={isWorking || serverStatus !== "connected"}
+							className="flex items-center gap-1">
+							<RefreshCw className="w-3 h-3" />
+							List Temp Shards
+						</Button>
+						<Button
+							variant="secondary"
+							size="sm"
+							onClick={clearAllShards}
+							disabled={isWorking || serverStatus !== "connected"}
+							className="flex items-center gap-1 text-red-500 hover:text-red-600">
+							<Trash2 className="w-3 h-3" />
+							Clear ALL Shards
 						</Button>
 					</div>
 				</div>

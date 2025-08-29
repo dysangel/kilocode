@@ -197,6 +197,20 @@ export class MashAttentionClient {
 	}
 
 	/**
+	 * Add a single shard to session (helper method)
+	 */
+	async mashShard(sessionId: string, shardId: string): Promise<MashResponse> {
+		return this.mashShards(sessionId, { add: [shardId] })
+	}
+
+	/**
+	 * Remove a single shard from session (helper method)
+	 */
+	async unmashShard(sessionId: string, shardId: string): Promise<MashResponse> {
+		return this.mashShards(sessionId, { remove: [shardId] })
+	}
+
+	/**
 	 * Delete a session
 	 */
 	async deleteSession(sessionId: string): Promise<void> {

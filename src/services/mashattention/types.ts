@@ -56,11 +56,7 @@ export interface SessionResponse {
 	name?: string
 	project_id?: string
 	context_id?: string
-	active_shards: Array<{
-		id: string
-		name: string
-		tokens?: number
-	}>
+	active_shards: string[]
 	total_context_tokens: number
 	window_size: number
 	created_at: string
@@ -69,11 +65,7 @@ export interface SessionResponse {
 export interface SessionStatus {
 	session_id: string
 	name?: string
-	active_shards: Array<{
-		id: string
-		name: string
-		tokens: number
-	}>
+	active_shards: string[]
 	total_context_tokens: number
 	window_usage: number
 	window_size: number
@@ -84,12 +76,12 @@ export interface SessionStatus {
 
 export interface MashResponse {
 	session_id: string
-	shards_added: number
-	shards_removed: number
-	active_shards: Array<{
-		id: string
-		name: string
-	}>
+	active_shards: string[]
+	shards_added: string[]
+	shards_removed: string[]
+	shards_added_count: number
+	shards_removed_count: number
+	total_tokens: number
 	total_context_tokens: number
 }
 
