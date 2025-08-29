@@ -4,6 +4,7 @@
  */
 
 import axios, { AxiosInstance, AxiosError } from "axios"
+import { mashLogger } from "./MashAttentionLogger"
 import {
 	MashAttentionConfig,
 	ShardCreateRequest,

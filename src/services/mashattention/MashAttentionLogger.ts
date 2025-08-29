@@ -50,7 +50,45 @@ export class MashAttentionLogger {
 
 		if (details) {
 			if (typeof details === "object") {
-				formatted += "\n```json\n" + JSON.stringify(details, null, 2) + "\n```"
+				try {
+					// Try to stringify with a replacer that handles circular references
+					const seen = new WeakSet()
+					const safeDetails = JSON.stringify(
+						details,
+						(key, value) => {
+							// Handle circular references
+							if (typeof value === "object" && value !== null) {
+								if (seen.has(value)) {
+									return "[Circular]"
+								}
+								seen.add(value)
+							}
+
+							// Handle error objects specially
+							if (value instanceof Error) {
+								return {
+									name: value.name,
+									message: value.message,
+									stack: value.stack,
+									code: (value as any).code,
+									status: (value as any).status,
+								}
+							}
+
+							// Skip certain large/unneeded properties
+							if (key === "socket" || key === "_httpMessage" || key === "res" || key === "req") {
+								return "[Omitted]"
+							}
+
+							return value
+						},
+						2,
+					)
+					formatted += "\n```json\n" + safeDetails + "\n```"
+				} catch (e) {
+					// If all else fails, just show what we can
+					formatted += "\n```\n" + String(details) + "\n```"
+				}
 			} else {
 				formatted += `: ${details}`
 			}

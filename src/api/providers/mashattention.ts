@@ -8,6 +8,7 @@ import { GenerateRequest } from "../../services/mashattention/types"
 import { BaseProvider } from "./base-provider"
 import { ApiHandlerOptions } from "../../shared/api"
 import { mashLogger } from "../../services/mashattention/MashAttentionLogger"
+import { yieldLogMessage, MashLogLevel, extractAxiosErrorInfo } from "./mashattention-utils"
 import axios from "axios"
 
 /**
@@ -65,7 +66,15 @@ export class MashAttentionHandler extends BaseProvider implements ApiHandler {
 			}
 		} catch (error) {
 			this.serverHealthy = false
-			mashLogger.error(`Server not reachable`, error)
+			const errorInfo =
+				error instanceof Error
+					? {
+							message: error.message,
+							name: error.name,
+							code: (error as any).code,
+						}
+					: error
+			mashLogger.error(`Server not reachable`, errorInfo)
 		}
 	}
 
@@ -88,8 +97,14 @@ export class MashAttentionHandler extends BaseProvider implements ApiHandler {
 		messages: Anthropic.Messages.MessageParam[],
 		metadata?: ApiHandlerCreateMessageMetadata,
 	): AsyncGenerator<ApiStreamChunk> {
+		// Show debug info in chat if enabled
+		const showDebug = this.options.mashattentionDebug === true
+
 		// FAIL LOUDLY if server is not available
 		if (!this.serverHealthy) {
+			if (showDebug) {
+				yield* yieldLogMessage(MashLogLevel.WARN, "Server not healthy, rechecking...")
+			}
 			mashLogger.warn(`Server not healthy, rechecking...`)
 			// Re-check once in case server just started
 			await this.checkServerHealth()
@@ -112,6 +127,9 @@ export class MashAttentionHandler extends BaseProvider implements ApiHandler {
 			let sessionId = manager.getSessionId()
 
 			if (!sessionId) {
+				if (showDebug) {
+					yield* yieldLogMessage(MashLogLevel.INFO, "No session found, initializing MashAttention...")
+				}
 				mashLogger.info(`No session found, initializing...`)
 				// Initialize session if not already done
 				const initialized = await manager.initialize()
@@ -126,8 +144,14 @@ export class MashAttentionHandler extends BaseProvider implements ApiHandler {
 					return
 				}
 				sessionId = manager.getSessionId()
+				if (showDebug) {
+					yield* yieldLogMessage(MashLogLevel.INFO, `Session initialized: ${sessionId}`)
+				}
 				mashLogger.info(`Session initialized`, { sessionId })
 			} else {
+				if (showDebug) {
+					yield* yieldLogMessage(MashLogLevel.DEBUG, `Using existing session: ${sessionId}`)
+				}
 				mashLogger.debug(`Using existing session`, { sessionId })
 			}
 
