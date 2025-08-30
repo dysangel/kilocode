@@ -229,13 +229,13 @@ export class MashAttentionSessionHandler extends BaseProvider implements ApiHand
 			yield* yieldLogMessage(MashLogLevel.INFO, "📤 Sending message", {
 				sessionId: this.sessionId,
 				contentLength: content.length,
-				maxTokens: this.options.apiMaxTokens || 512,
+				maxTokens: this.options.apiMaxTokens || 8192,
 			})
 		}
 
 		const request: MessageRequest = {
 			content: content,
-			max_tokens: this.options.apiMaxTokens || 512,
+			max_tokens: this.options.apiMaxTokens || 8192,
 			stream: true,
 		}
 
