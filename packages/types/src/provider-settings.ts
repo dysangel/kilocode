@@ -149,6 +149,7 @@ const mashAttentionSchema = baseProviderSettingsSchema.extend({
 	mashAttentionEnabled: z.boolean().optional(),
 	mashAttentionModelId: z.string().optional(),
 	mashAttentionApiKey: z.string().optional(), // For the underlying LLM provider
+	mashAttentionDebug: z.boolean().optional(), // Enable debug logging
 })
 // mash_code_change end
 

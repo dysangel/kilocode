@@ -81,12 +81,14 @@ export class SimpleMashAttentionHandler extends BaseProvider implements ApiHandl
 		messages: Anthropic.Messages.MessageParam[],
 		metadata?: any,
 	): AsyncGenerator<ApiStreamChunk> {
-		// Log what we're doing
-		yield* yieldLogMessage(MashLogLevel.INFO, "🚀 SimpleMashAttention: Starting request", {
-			baseUrl: this.baseUrl,
-			hasSession: !!this.sessionId,
-			messageCount: messages.length,
-		})
+		// Log what we're doing (only if debug enabled)
+		if (this.options.mashattentionDebug) {
+			yield* yieldLogMessage(MashLogLevel.INFO, "🚀 SimpleMashAttention: Starting request", {
+				baseUrl: this.baseUrl,
+				hasSession: !!this.sessionId,
+				messageCount: messages.length,
+			})
+		}
 
 		try {
 			// Convert messages to simple format
@@ -120,17 +122,19 @@ export class SimpleMashAttentionHandler extends BaseProvider implements ApiHandl
 				request.system_prompt = systemPrompt
 			}
 
-			// Log the request
+			// Log the request (only if debug enabled)
 			const requestUrl = `${this.baseUrl}/v1/chat/completions`
-			yield* yieldLogMessage(MashLogLevel.INFO, "📤 Sending request", {
-				url: requestUrl,
-				requestType: request.create_session ? "create" : "continue",
-				sessionId: request.session_id || "none",
-				messageCount: request.messages.length,
-				maxTokens: request.max_tokens,
-			})
+			if (this.options.mashattentionDebug) {
+				yield* yieldLogMessage(MashLogLevel.INFO, "📤 Sending request", {
+					url: requestUrl,
+					requestType: request.create_session ? "create" : "continue",
+					sessionId: request.session_id || "none",
+					messageCount: request.messages.length,
+					maxTokens: request.max_tokens,
+				})
+			}
 
-			// Log full request body for debugging
+			// Log full request body for debugging (DEBUG level, only if debug enabled)
 			if (this.options.mashattentionDebug) {
 				yield* yieldLogMessage(MashLogLevel.DEBUG, "📋 Full request body", request)
 			}
@@ -170,7 +174,9 @@ export class SimpleMashAttentionHandler extends BaseProvider implements ApiHandl
 
 					// Check for stream end
 					if (dataStr === "[DONE]") {
-						yield* yieldLogMessage(MashLogLevel.INFO, "✅ Response complete", {})
+						if (this.options.mashattentionDebug) {
+							yield* yieldLogMessage(MashLogLevel.INFO, "✅ Response complete", {})
+						}
 						return
 					}
 
@@ -180,9 +186,11 @@ export class SimpleMashAttentionHandler extends BaseProvider implements ApiHandl
 						// Extract session ID from extensions if present
 						if (data.session_id && !this.sessionId) {
 							this.sessionId = data.session_id
-							yield* yieldLogMessage(MashLogLevel.INFO, "✅ Session created", {
-								sessionId: this.sessionId,
-							})
+							if (this.options.mashattentionDebug) {
+								yield* yieldLogMessage(MashLogLevel.INFO, "✅ Session created", {
+									sessionId: this.sessionId,
+								})
+							}
 						}
 
 						// Process content chunks
@@ -197,25 +205,31 @@ export class SimpleMashAttentionHandler extends BaseProvider implements ApiHandl
 
 							// Check for completion
 							if (choice.finish_reason) {
-								yield* yieldLogMessage(MashLogLevel.INFO, "✅ Generation finished", {
-									reason: choice.finish_reason,
-								})
+								if (this.options.mashattentionDebug) {
+									yield* yieldLogMessage(MashLogLevel.INFO, "✅ Generation finished", {
+										reason: choice.finish_reason,
+									})
+								}
 							}
 						}
 
 						// Process usage info if present
 						if (data.usage) {
-							yield* yieldLogMessage(MashLogLevel.INFO, "📊 Token usage", {
-								completion: data.usage.completion_tokens,
-								total: data.usage.total_tokens,
-							})
+							if (this.options.mashattentionDebug) {
+								yield* yieldLogMessage(MashLogLevel.INFO, "📊 Token usage", {
+									completion: data.usage.completion_tokens,
+									total: data.usage.total_tokens,
+								})
+							}
 						}
 					} catch (e) {
-						// Log parse errors for debugging
-						yield* yieldLogMessage(MashLogLevel.DEBUG, "Failed to parse SSE data", {
-							data: dataStr,
-							error: e,
-						})
+						// Log parse errors for debugging (only if debug enabled)
+						if (this.options.mashattentionDebug) {
+							yield* yieldLogMessage(MashLogLevel.DEBUG, "Failed to parse SSE data", {
+								data: dataStr,
+								error: e,
+							})
+						}
 					}
 				}
 			}

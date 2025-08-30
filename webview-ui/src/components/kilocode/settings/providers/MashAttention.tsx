@@ -39,6 +39,7 @@ const MashAttention: React.FC<MashAttentionProps> = ({ apiConfiguration, setApiC
 	const mashAttentionEnabled = apiConfiguration.mashAttentionEnabled ?? true
 	const mashAttentionModelId = apiConfiguration.mashAttentionModelId || ""
 	const mashAttentionApiKey = apiConfiguration.mashAttentionApiKey || ""
+	const mashAttentionDebug = apiConfiguration.mashAttentionDebug ?? false
 
 	return (
 		<div className="space-y-4">
@@ -111,6 +112,19 @@ const MashAttention: React.FC<MashAttentionProps> = ({ apiConfiguration, setApiC
 					disabled={!mashAttentionEnabled}
 					className="w-full"
 				/>
+			</div>
+
+			{/* Debug Mode Toggle */}
+			<div className="flex items-center gap-3">
+				<VSCodeCheckbox
+					checked={mashAttentionDebug}
+					onChange={handleCheckboxChange("mashAttentionDebug")}
+					disabled={!mashAttentionEnabled}>
+					Enable debug logging
+				</VSCodeCheckbox>
+				<StandardTooltip content="Show detailed request/response information in chat for debugging">
+					<HelpCircle className="w-3 h-3 opacity-50" />
+				</StandardTooltip>
 			</div>
 
 			{/* Status Message */}
