@@ -95,6 +95,13 @@ export class MashAttentionSessionHandler extends BaseProvider implements ApiHand
 		this.options = options
 		this.baseUrl = options.mashattentionBaseUrl || "http://localhost:8888"
 
+		// Log the options to verify window size is being passed
+		console.log("🔍 MashAttentionSessionHandler initialized with options:", {
+			mashattentionWindowSize: options.mashattentionWindowSize,
+			mashattentionDebug: options.mashattentionDebug,
+			baseUrl: this.baseUrl,
+		})
+
 		// Model info
 		this.modelInfo = {
 			contextWindow: 128000,
@@ -208,6 +215,9 @@ export class MashAttentionSessionHandler extends BaseProvider implements ApiHand
 		if (this.options.mashattentionWindowSize) {
 			request.window_size = this.options.mashattentionWindowSize
 		}
+
+		// Always log the request being sent (not just in debug mode) to verify
+		console.log("🔍 MashAttention session create request:", JSON.stringify(request, null, 2))
 
 		const response = await axios.post<SessionCreateResponse>(url, request, {
 			headers: {
