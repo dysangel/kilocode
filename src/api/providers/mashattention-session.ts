@@ -200,7 +200,7 @@ export class MashAttentionSessionHandler extends BaseProvider implements ApiHand
 		const url = `${this.baseUrl}/session/create`
 		const request: SessionCreateRequest = {
 			system_prompt: systemPrompt,
-			window_size: 512, // Default window size
+			// Don't set window_size - let server use its default
 		}
 
 		const response = await axios.post<SessionCreateResponse>(url, request, {
@@ -229,14 +229,18 @@ export class MashAttentionSessionHandler extends BaseProvider implements ApiHand
 			yield* yieldLogMessage(MashLogLevel.INFO, "📤 Sending message", {
 				sessionId: this.sessionId,
 				contentLength: content.length,
-				maxTokens: this.options.apiMaxTokens || 8192,
+				maxTokens: this.options.apiMaxTokens || "unlimited",
 			})
 		}
 
 		const request: MessageRequest = {
 			content: content,
-			max_tokens: this.options.apiMaxTokens || 8192,
 			stream: true,
+		}
+
+		// Only add max_tokens if explicitly configured
+		if (this.options.apiMaxTokens) {
+			request.max_tokens = this.options.apiMaxTokens
 		}
 
 		const response = await axios.post(url, request, {
