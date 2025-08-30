@@ -46,6 +46,32 @@ interface StreamToken {
 	total_tokens?: number
 }
 
+interface GoalRequest {
+	goal: string
+}
+
+interface GoalResponse {
+	session_id: string
+	goal_shard_id: string
+	goal: string
+}
+
+interface TodoItem {
+	content: string
+	status: "pending" | "in_progress" | "completed"
+	activeForm: string
+}
+
+interface TodoRequest {
+	todos: TodoItem[]
+}
+
+interface TodoResponse {
+	session_id: string
+	todo_shard_id: string
+	todo_count: number
+}
+
 export interface MashSessionOptions {
 	mashattentionBaseUrl?: string
 	mashattentionDebug?: boolean
@@ -61,6 +87,7 @@ export class MashAttentionSessionHandler extends BaseProvider implements ApiHand
 	private options: MashSessionOptions
 	private modelInfo: ModelInfo
 	private isFirstMessage: boolean = true
+	private goalSet: boolean = false
 
 	constructor(options: MashSessionOptions) {
 		super()
@@ -69,16 +96,10 @@ export class MashAttentionSessionHandler extends BaseProvider implements ApiHand
 
 		// Model info
 		this.modelInfo = {
-			modelId: options.apiModelId || "mashattention",
 			contextWindow: 128000,
 			supportsPromptCache: true,
-			capabilities: ["vision"],
-			family: "custom",
-			pricing: {
-				promptTokenPricePerMillion: 0,
-				completionTokenPricePerMillion: 0,
-				cachedPromptTokenPricePerMillion: 0,
-			},
+			supportsImages: true,
+			maxTokens: 8192,
 		}
 	}
 
@@ -122,6 +143,38 @@ export class MashAttentionSessionHandler extends BaseProvider implements ApiHand
 					message: "No message to send",
 				}
 				return
+			}
+
+			// Set the initial user request as the goal if this is the first message
+			if (!this.goalSet && latestMessage.role === "user") {
+				const goalText =
+					typeof latestMessage.content === "string"
+						? latestMessage.content
+						: latestMessage.content
+								.filter((block) => block.type === "text")
+								.map((block) => (block as Anthropic.Messages.TextBlockParam).text)
+								.join("\n")
+
+				if (goalText && this.sessionId) {
+					try {
+						const goalResponse = await this.setGoal(goalText)
+						this.goalSet = true
+
+						if (this.options.mashattentionDebug && goalResponse) {
+							yield* yieldLogMessage(MashLogLevel.INFO, "🎯 Goal set for session", {
+								sessionId: this.sessionId,
+								goalShardId: goalResponse.goal_shard_id,
+								goal: goalText.substring(0, 100) + (goalText.length > 100 ? "..." : ""),
+							})
+						}
+					} catch (error) {
+						if (this.options.mashattentionDebug) {
+							yield* yieldLogMessage(MashLogLevel.DEBUG, "⚠️ Could not set goal", {
+								error: error instanceof Error ? error.message : String(error),
+							})
+						}
+					}
+				}
 			}
 
 			// Extract text content from the message
@@ -352,5 +405,67 @@ export class MashAttentionSessionHandler extends BaseProvider implements ApiHand
 	 */
 	getSessionId(): string | null {
 		return this.sessionId
+	}
+
+	/**
+	 * Set the main goal for the session
+	 */
+	async setGoal(goal: string): Promise<GoalResponse | undefined> {
+		if (!this.sessionId) {
+			throw new Error("No session ID available")
+		}
+
+		const url = `${this.baseUrl}/session/${this.sessionId}/goal`
+		const request: GoalRequest = { goal }
+
+		try {
+			const response = await axios.post<GoalResponse>(url, request, {
+				headers: {
+					"Content-Type": "application/json",
+				},
+				timeout: 10000, // 10 second timeout for goal setting
+			})
+
+			return response.data
+		} catch (error) {
+			// Don't throw - goal setting is optional enhancement
+			if (axios.isAxiosError(error) && error.response?.status === 404) {
+				// Server might not have the goal endpoint yet
+				return undefined
+			}
+			throw error
+		}
+	}
+
+	/**
+	 * Update the todo list for the session
+	 */
+	async updateTodos(todos: TodoItem[]): Promise<TodoResponse | undefined> {
+		if (!this.sessionId) {
+			// Session not ready yet, silently skip
+			return undefined
+		}
+
+		const url = `${this.baseUrl}/session/${this.sessionId}/todos`
+		const request: TodoRequest = { todos }
+
+		try {
+			const response = await axios.post<TodoResponse>(url, request, {
+				headers: {
+					"Content-Type": "application/json",
+				},
+				timeout: 10000, // 10 second timeout for todo updates
+			})
+
+			return response.data
+		} catch (error) {
+			// Don't throw - todo updates are optional enhancement
+			if (axios.isAxiosError(error) && error.response?.status === 404) {
+				// Server might not have the todos endpoint yet
+				return undefined
+			}
+			// Silently ignore other errors for todo updates
+			return undefined
+		}
 	}
 }

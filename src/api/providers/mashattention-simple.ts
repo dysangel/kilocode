@@ -59,16 +59,10 @@ export class SimpleMashAttentionHandler extends BaseProvider implements ApiHandl
 
 		// Model info
 		this.modelInfo = {
-			modelId: options.apiModelId || "mashattention",
 			contextWindow: 128000,
 			supportsPromptCache: true,
-			capabilities: ["vision"],
-			family: "custom",
-			pricing: {
-				promptTokenPricePerMillion: 0,
-				completionTokenPricePerMillion: 0,
-				cachedPromptTokenPricePerMillion: 0,
-			},
+			supportsImages: true,
+			maxTokens: 8192,
 		}
 	}
 

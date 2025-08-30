@@ -6,6 +6,7 @@ import cloneDeep from "clone-deep"
 import crypto from "crypto"
 import { TodoItem, TodoStatus, todoStatusSchema } from "@roo-code/types"
 import { getLatestTodo } from "../../shared/todo"
+import { MashAttentionSessionHandler } from "../../api/providers/mashattention-session"
 
 let approvedTodoList: TodoItem[] | undefined = undefined
 
@@ -66,6 +67,75 @@ export function getTodoListForTask(cline: Task): TodoItem[] | undefined {
 export async function setTodoListForTask(cline?: Task, todos?: TodoItem[]) {
 	if (cline === undefined) return
 	cline.todoList = Array.isArray(todos) ? todos : []
+
+	// Sync todos with MashAttention if using that provider
+	try {
+		if (cline.api && "updateTodos" in cline.api) {
+			const mashApi = cline.api as MashAttentionSessionHandler
+			// Convert TodoItem format to MashAttention format
+			const mashTodos =
+				todos?.map((todo) => ({
+					content: todo.content,
+					status: todo.status as "pending" | "in_progress" | "completed",
+					activeForm: getActiveForm(todo.content, todo.status),
+				})) || []
+			await mashApi.updateTodos(mashTodos)
+		}
+	} catch (error) {
+		// Log but don't fail - todo sync is optional enhancement
+		console.error("Failed to sync todos with MashAttention:", error)
+	}
+}
+
+/**
+ * Generate the active form of a todo item (present continuous tense)
+ */
+function getActiveForm(content: string, status: TodoStatus): string {
+	// Simple heuristic to convert imperative to present continuous
+	if (status === "completed") {
+		return content // Keep original for completed items
+	}
+
+	// Common verb transformations
+	const transformations: [RegExp, string][] = [
+		[/^Add\s+(.+)$/i, "Adding $1"],
+		[/^Create\s+(.+)$/i, "Creating $1"],
+		[/^Update\s+(.+)$/i, "Updating $1"],
+		[/^Fix\s+(.+)$/i, "Fixing $1"],
+		[/^Remove\s+(.+)$/i, "Removing $1"],
+		[/^Delete\s+(.+)$/i, "Deleting $1"],
+		[/^Implement\s+(.+)$/i, "Implementing $1"],
+		[/^Build\s+(.+)$/i, "Building $1"],
+		[/^Test\s+(.+)$/i, "Testing $1"],
+		[/^Debug\s+(.+)$/i, "Debugging $1"],
+		[/^Run\s+(.+)$/i, "Running $1"],
+		[/^Set\s+(.+)$/i, "Setting $1"],
+		[/^Configure\s+(.+)$/i, "Configuring $1"],
+		[/^Install\s+(.+)$/i, "Installing $1"],
+		[/^Write\s+(.+)$/i, "Writing $1"],
+		[/^Read\s+(.+)$/i, "Reading $1"],
+		[/^Check\s+(.+)$/i, "Checking $1"],
+		[/^Verify\s+(.+)$/i, "Verifying $1"],
+		[/^Validate\s+(.+)$/i, "Validating $1"],
+		[/^Review\s+(.+)$/i, "Reviewing $1"],
+		[/^Analyze\s+(.+)$/i, "Analyzing $1"],
+		[/^Search\s+(.+)$/i, "Searching $1"],
+		[/^Find\s+(.+)$/i, "Finding $1"],
+		[/^Replace\s+(.+)$/i, "Replacing $1"],
+		[/^Refactor\s+(.+)$/i, "Refactoring $1"],
+		[/^Optimize\s+(.+)$/i, "Optimizing $1"],
+		[/^Deploy\s+(.+)$/i, "Deploying $1"],
+		[/^Sync\s+(.+)$/i, "Syncing $1"],
+	]
+
+	for (const [pattern, replacement] of transformations) {
+		if (pattern.test(content)) {
+			return content.replace(pattern, replacement)
+		}
+	}
+
+	// Default: just add "Working on" prefix
+	return `Working on: ${content}`
 }
 
 /**
