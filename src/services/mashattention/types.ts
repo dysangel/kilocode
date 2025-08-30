@@ -4,7 +4,7 @@
  */
 
 // Shard categories as defined in the API
-export type ShardCategory = "system" | "file" | "goal" | "task" | "scratchpad" | "error"
+export type ShardCategory = "system" | "file" | "goal" | "task" | "scratchpad" | "error" | "test"
 
 // API Request types
 export interface ShardCreateRequest {

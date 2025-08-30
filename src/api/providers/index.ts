@@ -29,7 +29,7 @@ export { VertexHandler } from "./vertex"
 export { GeminiCliHandler } from "./gemini-cli"
 export { QwenCodeHandler } from "./qwen-code"
 export { VirtualQuotaFallbackHandler } from "./virtual-quota-fallback"
-export { MashAttentionHandler } from "./mashattention"
+// Old MashAttentionHandler removed - using SimpleMashAttentionHandler now
 // kilocode_change end
 export { VsCodeLmHandler } from "./vscode-lm"
 export { XAIHandler } from "./xai"

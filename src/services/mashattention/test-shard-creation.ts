@@ -51,11 +51,11 @@ async function testShardCreation() {
 		console.log(`   Model: ${health.model}`)
 		console.log(`   Master sink: "${health.master_sink?.text}" (${health.master_sink?.tokens} tokens)\n`)
 
-		// Step 2: Create system prompt shard
-		console.log("2. Creating system prompt shard...")
+		// Step 2: Create test shard
+		console.log("2. Creating test shard...")
 		const shardRequest: ShardCreateRequest = {
-			name: "coder_mode",
-			category: "system",
+			name: "coder_mode_test",
+			category: "test", // Use 'test' category for debug panel
 			content: EXAMPLE_SYSTEM_PROMPT,
 			project_id: "mashcode_test",
 			metadata: {
@@ -93,7 +93,7 @@ async function testShardCreation() {
 		// Step 5: List shards
 		console.log("5. Listing system shards...")
 		const shardList = await client.listShards({
-			category: "system",
+			category: "test",
 			project_id: "mashcode_test",
 		})
 

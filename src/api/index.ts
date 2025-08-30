@@ -34,7 +34,6 @@ import {
 	VirtualQuotaFallbackHandler,
 	GeminiCliHandler,
 	QwenCodeHandler,
-	MashAttentionHandler,
 	// kilocode_change end
 	ClaudeCodeHandler,
 	SambaNovaHandler,
@@ -47,7 +46,7 @@ import {
 } from "./providers"
 // kilocode_change start
 import { KilocodeOpenrouterHandler } from "./providers/kilocode-openrouter"
-import { getMashAttentionModeManager } from "../services/mashattention"
+import { SimpleMashAttentionHandler, SimpleMashOptions } from "./providers/mashattention-simple"
 // kilocode_change end
 import { NativeOllamaHandler } from "./providers/native-ollama"
 
@@ -95,7 +94,7 @@ export function buildApiHandler(configuration: ProviderSettings): ApiHandler {
 		case "kilocode":
 			return new KilocodeOpenrouterHandler(options)
 		case "mashattention":
-			return new MashAttentionHandler(options)
+			return new SimpleMashAttentionHandler(options as SimpleMashOptions)
 		case "gemini-cli":
 			return new GeminiCliHandler(options)
 		case "virtual-quota-fallback":

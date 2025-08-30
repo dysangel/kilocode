@@ -33,7 +33,7 @@ export class MashAttentionClient {
 		this.config = config
 		this.client = axios.create({
 			baseURL: config.baseUrl,
-			timeout: config.timeout || 5000,
+			timeout: config.timeout || 300000, // Default 5 minutes for LLM processing
 			headers: {
 				"Content-Type": "application/json",
 			},
@@ -94,7 +94,7 @@ export class MashAttentionClient {
 
 		try {
 			const health = await this.checkHealth()
-			return health !== null && health.status === "healthy"
+			return health?.status === "healthy"
 		} catch (error) {
 			console.error("[MashAttention] isAvailable check failed")
 			return false
@@ -251,10 +251,36 @@ export class MashAttentionClient {
 	private handleError(operation: string, error: any): void {
 		if (axios.isAxiosError(error)) {
 			const axiosError = error as AxiosError
-			console.error(`[MashAttention] ${operation} failed:`, {
-				status: axiosError.response?.status,
-				message: axiosError.response?.data || axiosError.message,
-			})
+			const responseData = axiosError.response?.data as any
+
+			// Special handling for 422 validation errors
+			if (axiosError.response?.status === 422) {
+				console.error(`[MashAttention] ${operation} validation error (422):`)
+				if (responseData?.detail) {
+					// FastAPI validation errors come as detail array
+					if (Array.isArray(responseData.detail)) {
+						console.error("  Validation errors:")
+						responseData.detail.forEach((err: any) => {
+							const field = err.loc ? err.loc.join(".") : "unknown"
+							console.error(`    - Field '${field}': ${err.msg} (type: ${err.type})`)
+							if (err.ctx) {
+								console.error(`      Context:`, err.ctx)
+							}
+						})
+					} else {
+						console.error(`  Detail: ${responseData.detail}`)
+					}
+				} else {
+					console.error(`  Full response:`, JSON.stringify(responseData, null, 2))
+				}
+			} else {
+				console.error(`[MashAttention] ${operation} failed:`, {
+					status: axiosError.response?.status,
+					statusText: axiosError.response?.statusText,
+					data: responseData || axiosError.message,
+					url: axiosError.config?.url,
+				})
+			}
 		} else {
 			console.error(`[MashAttention] ${operation} failed:`, error)
 		}

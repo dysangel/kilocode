@@ -18,30 +18,55 @@ export class MashAttentionService {
 	constructor(private baseUrl: string = "http://localhost:8888") {}
 
 	/**
-	 * Initialize the service and check availability
+	 * Initialize the service and check availability with retry logic
 	 */
-	async initialize(): Promise<boolean> {
-		try {
-			console.log("[MashAttention] Checking server at", this.baseUrl)
-			this.isAvailable = await detectMashAttention(this.baseUrl, 1000)
-			if (this.isAvailable) {
-				this.client = new MashAttentionClient({
-					baseUrl: this.baseUrl,
-					timeout: 60000, // 60s for generation
-					debug: false, // Set to true for debugging
-				})
-				console.log("[MashAttention] Service initialized and available")
-				await this.createSession()
-			} else {
-				console.log("[MashAttention] Service not available at", this.baseUrl)
+	async initialize(maxRetries: number = 3, retryDelay: number = 1000): Promise<boolean> {
+		let lastError: any = null
+
+		for (let attempt = 1; attempt <= maxRetries; attempt++) {
+			try {
+				console.log(
+					`[MashAttention] Initialization attempt ${attempt}/${maxRetries} - Checking server at ${this.baseUrl}`,
+				)
+				this.isAvailable = await detectMashAttention(this.baseUrl, 1000)
+
+				if (this.isAvailable) {
+					this.client = new MashAttentionClient({
+						baseUrl: this.baseUrl,
+						timeout: 60000, // 60s for generation
+						debug: false, // Set to true for debugging
+					})
+					console.log("[MashAttention] Service initialized and available")
+					await this.createSession()
+					return true
+				} else {
+					console.log(
+						`[MashAttention] Service not available at ${this.baseUrl} (attempt ${attempt}/${maxRetries})`,
+					)
+					lastError = new Error("Service not available")
+				}
+			} catch (error) {
+				console.error(`[MashAttention] Initialization attempt ${attempt} failed:`, error)
+				lastError = error
+				this.isAvailable = false
 			}
-			return this.isAvailable
-		} catch (error) {
-			console.error("[MashAttention] Initialization failed:", error)
-			this.isAvailable = false
-			// Re-throw so the debug handler can catch and display it
-			throw error
+
+			// Wait before retrying (except on last attempt)
+			if (attempt < maxRetries) {
+				console.log(`[MashAttention] Waiting ${retryDelay}ms before retry...`)
+				await new Promise((resolve) => setTimeout(resolve, retryDelay))
+			}
 		}
+
+		// All retries failed
+		console.error(`[MashAttention] All ${maxRetries} initialization attempts failed`)
+		this.isAvailable = false
+
+		// Re-throw the last error so the debug handler can catch and display it
+		if (lastError) {
+			throw lastError
+		}
+		return false
 	}
 
 	/**

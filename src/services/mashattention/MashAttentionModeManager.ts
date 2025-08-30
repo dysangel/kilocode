@@ -37,6 +37,7 @@ export class MashAttentionModeManager {
 	private modeShards: Map<string, ModeShard> = new Map()
 	private contextShards: Map<string, ModeShard> = new Map()
 	private config: Required<MashAttentionConfig>
+	public chatLogs: Array<{ level: string; message: string; details?: any }> = []
 
 	constructor(config: MashAttentionConfig = {}) {
 		this.config = {
@@ -48,6 +49,7 @@ export class MashAttentionModeManager {
 
 		this.client = new MashAttentionClient({
 			baseUrl: this.config.baseUrl, // Fixed: baseURL -> baseUrl
+			timeout: 300000, // 5 minutes - enough for large prompts
 			debug: true, // Enable debug logging
 		})
 	}
@@ -66,33 +68,33 @@ export class MashAttentionModeManager {
 		try {
 			// Check if server is healthy
 			const health = await this.client.checkHealth()
-			if (!health || health.status !== "healthy") {
-				console.error("MashAttention server is not healthy")
+			if (health?.status !== "healthy") {
+				this.logToChat("error", "MashAttention server is not healthy", { health })
 				return false
 			}
 
-			// Create a new session
-			const session = await this.client.createSession({
-				name: "mash-code-session",
-				project_id: this.config.projectId,
-			})
+			// Server creates sessions automatically via generate endpoint
+			// We'll get the session ID from the first request
+			this.logToChat("info", "MashAttention ready - session will be created on first request")
 
-			if (!session) {
-				console.error("Failed to create MashAttention session")
-				return false
-			}
-
-			this.sessionId = session.session_id
-			console.log(`MashAttention session created: ${this.sessionId}`)
-
-			// Pre-create system shards for all modes
-			await this.preCreateModeShards()
-
+			// Mark as initialized even without session ID
+			// The session will be created when we send the first generate request
 			return true
 		} catch (error) {
-			console.error("Failed to initialize MashAttentionModeManager:", error)
+			this.logToChat("error", "Failed to initialize MashAttentionModeManager", {
+				error: error instanceof Error ? error.message : String(error),
+			})
 			return false
 		}
+	}
+
+	// Helper to log to chat (will be collected by provider)
+	private logToChat(level: string, message: string, details?: any) {
+		// Store logs for the provider to yield
+		if (!this.chatLogs) {
+			this.chatLogs = []
+		}
+		this.chatLogs.push({ level, message, details })
 	}
 
 	/**
@@ -114,15 +116,18 @@ export class MashAttentionModeManager {
 	 * Switch to a different mode
 	 */
 	async switchMode(newMode: string): Promise<void> {
-		if (!this.sessionId) {
-			throw new Error("MashAttention session not initialized")
-		}
-
 		if (this.currentMode === newMode) {
 			return // Already in this mode
 		}
 
-		console.log(`Switching from ${this.currentMode} to ${newMode} mode`)
+		// If no session yet, just change the mode (session will be created on first request)
+		if (!this.sessionId) {
+			this.logToChat("info", `Mode set to ${newMode} (will apply when session is created)`)
+			this.currentMode = newMode
+			return
+		}
+
+		this.logToChat("info", `Switching from ${this.currentMode} to ${newMode} mode`)
 
 		// Remove old mode's system shard
 		const oldModeShard = this.modeShards.get(this.currentMode)
@@ -237,10 +242,8 @@ export class MashAttentionModeManager {
 		const requiredShards = this.getRequiredShardsForMode(mode)
 
 		// Get current active shards
-		// TODO: Re-enable when server implements /sessions/{id}/status endpoint
-		// const status = await this.client.getSessionStatus(this.sessionId)
-		// const currentShardIds = status?.active_shards || []
-		const currentShardIds: string[] = [] // For now, assume empty
+		const status = await this.client.getSessionStatus(this.sessionId!)
+		const currentShardIds = status?.active_shards || []
 
 		// Determine shards to add/remove
 		const toAdd: string[] = []
@@ -353,6 +356,14 @@ export class MashAttentionModeManager {
 	 */
 	getSessionId(): string | null {
 		return this.sessionId
+	}
+
+	/**
+	 * Set the session ID (used when server creates session on first request)
+	 */
+	setSessionId(sessionId: string): void {
+		this.sessionId = sessionId
+		this.logToChat("info", `Session ID set: ${sessionId}`)
 	}
 
 	/**

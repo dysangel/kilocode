@@ -49,8 +49,8 @@ describe("MashAttentionClient", () => {
 			// Remove .skip when testing with actual server
 
 			const shardRequest: ShardCreateRequest = {
-				name: "coder_mode",
-				category: "system",
+				name: "coder_mode_test",
+				category: "test",
 				content: EXAMPLE_SYSTEM_PROMPT,
 				project_id: "mashcode_test",
 				metadata: {
@@ -64,8 +64,8 @@ describe("MashAttentionClient", () => {
 
 			expect(response).toBeDefined()
 			expect(response.id).toBeDefined()
-			expect(response.name).toBe("coder_mode")
-			expect(response.category).toBe("system")
+			expect(response.name).toBe("coder_mode_test")
+			expect(response.category).toBe("test")
 			expect(response.status).toMatch(/^(created|exists)$/)
 			expect(response.tokens).toBeGreaterThan(0)
 		})
@@ -75,7 +75,7 @@ describe("MashAttentionClient", () => {
 
 			const shardRequest: ShardCreateRequest = {
 				name: "duplicate_test",
-				category: "system",
+				category: "test",
 				content: "This is a test shard for deduplication",
 				project_id: "mashcode_test",
 			}
