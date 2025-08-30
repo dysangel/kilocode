@@ -154,7 +154,7 @@ export class MashAttentionSessionHandler extends BaseProvider implements ApiHand
 			headers: {
 				"Content-Type": "application/json",
 			},
-			timeout: 10000, // 10 second timeout for session creation
+			timeout: 3600000, // 1 hour timeout for local LLM processing
 		})
 
 		return response.data
@@ -202,6 +202,7 @@ export class MashAttentionSessionHandler extends BaseProvider implements ApiHand
 	private async *processStream(response: AxiosResponse): AsyncGenerator<ApiStreamChunk> {
 		let buffer = ""
 		let totalTokens = 0
+		let fullResponse = "" // Track the complete response for debugging
 
 		for await (const chunk of response.data) {
 			buffer += chunk.toString()
@@ -213,6 +214,13 @@ export class MashAttentionSessionHandler extends BaseProvider implements ApiHand
 			for (const line of lines) {
 				if (!line.trim()) continue
 
+				// Always log raw SSE lines for debugging
+				if (this.options.mashattentionDebug) {
+					yield* yieldLogMessage(MashLogLevel.DEBUG, "📥 Raw SSE line", {
+						line: line,
+					})
+				}
+
 				if (line.startsWith("data: ")) {
 					const dataStr = line.slice(6).trim()
 
@@ -220,6 +228,19 @@ export class MashAttentionSessionHandler extends BaseProvider implements ApiHand
 						const data: StreamToken = JSON.parse(dataStr)
 
 						if (data.token) {
+							// Track the full response
+							fullResponse += data.token
+
+							// Log each token if debug is on
+							if (this.options.mashattentionDebug) {
+								yield* yieldLogMessage(MashLogLevel.DEBUG, "🔤 Token received", {
+									token: data.token,
+									tokenLength: data.token.length,
+									hasXmlTags: data.token.includes("<") || data.token.includes(">"),
+									fullResponseSoFar: fullResponse,
+								})
+							}
+
 							// Yield the token text
 							yield {
 								type: "text",
@@ -232,11 +253,13 @@ export class MashAttentionSessionHandler extends BaseProvider implements ApiHand
 							if (this.options.mashattentionDebug) {
 								yield* yieldLogMessage(MashLogLevel.INFO, "✅ Response complete", {
 									totalTokens: totalTokens,
+									fullResponse: fullResponse,
+									containsXmlTags: fullResponse.includes("<") && fullResponse.includes(">"),
 								})
 							}
 						}
 					} catch (e) {
-						// Ignore parse errors unless debug is on
+						// Log parse errors with more detail
 						if (this.options.mashattentionDebug) {
 							yield* yieldLogMessage(MashLogLevel.DEBUG, "Failed to parse SSE data", {
 								data: dataStr,
