@@ -1,0 +1,333 @@
+/**
+ * MashAttention Session Handler - Simple Session API
+ *
+ * This handler uses the simplified session-based API where:
+ * - Sessions are created once with a system prompt
+ * - Messages are sent one at a time
+ * - Server maintains all conversation history
+ * - Streaming happens token-by-token as generated
+ */
+
+import { Anthropic } from "@anthropic-ai/sdk"
+import axios, { AxiosResponse } from "axios"
+import { ApiHandler } from "../index"
+import { ApiStream } from "../transform/stream"
+import { BaseProvider } from "./base-provider"
+import { yieldLogMessage, MashLogLevel } from "./mashattention-utils"
+import type { ModelInfo } from "@roo-code/types"
+
+type ApiStreamChunk = any
+type ApiHandlerMessageResponse = AsyncGenerator<ApiStreamChunk>
+
+interface SessionCreateRequest {
+	system_prompt: string
+	window_size?: number
+	name?: string
+	session_id?: string // For restoring existing session
+}
+
+interface SessionCreateResponse {
+	session_id: string
+	shard_id: string
+	shard_reused: boolean
+	tokens: number
+	created_at: string
+}
+
+interface MessageRequest {
+	content: string
+	max_tokens?: number
+	stream?: boolean
+}
+
+interface StreamToken {
+	token?: string
+	done?: boolean
+	total_tokens?: number
+}
+
+export interface MashSessionOptions {
+	mashattentionBaseUrl?: string
+	mashattentionDebug?: boolean
+	apiMaxTokens?: number
+	apiTemperature?: number
+	apiModelId?: string
+	[key: string]: any
+}
+
+export class MashAttentionSessionHandler extends BaseProvider implements ApiHandler {
+	private baseUrl: string
+	private sessionId: string | null = null
+	private options: MashSessionOptions
+	private modelInfo: ModelInfo
+	private isFirstMessage: boolean = true
+
+	constructor(options: MashSessionOptions) {
+		super()
+		this.options = options
+		this.baseUrl = options.mashattentionBaseUrl || "http://localhost:8888"
+
+		// Model info
+		this.modelInfo = {
+			modelId: options.apiModelId || "mashattention",
+			contextWindow: 128000,
+			supportsPromptCache: true,
+			capabilities: ["vision"],
+			family: "custom",
+			pricing: {
+				promptTokenPricePerMillion: 0,
+				completionTokenPricePerMillion: 0,
+				cachedPromptTokenPricePerMillion: 0,
+			},
+		}
+	}
+
+	createMessage(systemPrompt: string, messages: Anthropic.Messages.MessageParam[], metadata?: any): ApiStream {
+		return this.streamResponse(systemPrompt, messages, metadata)
+	}
+
+	private async *streamResponse(
+		systemPrompt: string,
+		messages: Anthropic.Messages.MessageParam[],
+		metadata?: any,
+	): AsyncGenerator<ApiStreamChunk> {
+		try {
+			// Create session on first message (if needed)
+			if (!this.sessionId && systemPrompt) {
+				if (this.options.mashattentionDebug) {
+					yield* yieldLogMessage(MashLogLevel.INFO, "🔧 Creating MashAttention session", {
+						baseUrl: this.baseUrl,
+					})
+				}
+
+				const sessionResponse = await this.createSession(systemPrompt)
+				this.sessionId = sessionResponse.session_id
+
+				if (this.options.mashattentionDebug) {
+					yield* yieldLogMessage(MashLogLevel.INFO, "✅ Session created", {
+						sessionId: this.sessionId,
+						shardId: sessionResponse.shard_id,
+						shardReused: sessionResponse.shard_reused,
+						tokens: sessionResponse.tokens,
+					})
+				}
+			}
+
+			// Get the latest message to send
+			const latestMessage = messages[messages.length - 1]
+			if (!latestMessage) {
+				yield {
+					type: "error",
+					error: "NO_MESSAGE",
+					message: "No message to send",
+				}
+				return
+			}
+
+			// Extract text content from the message
+			let messageContent: string
+			if (typeof latestMessage.content === "string") {
+				messageContent = latestMessage.content
+			} else {
+				// Extract text from content blocks
+				messageContent = latestMessage.content
+					.filter((block) => block.type === "text")
+					.map((block) => (block as Anthropic.Messages.TextBlockParam).text)
+					.join("\n")
+			}
+
+			// Send the message and stream the response
+			yield* this.sendMessage(messageContent)
+		} catch (error) {
+			yield* this.handleError(error)
+		}
+	}
+
+	private async createSession(systemPrompt: string): Promise<SessionCreateResponse> {
+		const url = `${this.baseUrl}/session/create`
+		const request: SessionCreateRequest = {
+			system_prompt: systemPrompt,
+			window_size: 512, // Default window size
+		}
+
+		const response = await axios.post<SessionCreateResponse>(url, request, {
+			headers: {
+				"Content-Type": "application/json",
+			},
+			timeout: 10000, // 10 second timeout for session creation
+		})
+
+		return response.data
+	}
+
+	private async *sendMessage(content: string): AsyncGenerator<ApiStreamChunk> {
+		if (!this.sessionId) {
+			yield {
+				type: "error",
+				error: "NO_SESSION",
+				message: "No session ID available",
+			}
+			return
+		}
+
+		const url = `${this.baseUrl}/session/${this.sessionId}/message`
+
+		if (this.options.mashattentionDebug) {
+			yield* yieldLogMessage(MashLogLevel.INFO, "📤 Sending message", {
+				sessionId: this.sessionId,
+				contentLength: content.length,
+				maxTokens: this.options.apiMaxTokens || 512,
+			})
+		}
+
+		const request: MessageRequest = {
+			content: content,
+			max_tokens: this.options.apiMaxTokens || 512,
+			stream: true,
+		}
+
+		const response = await axios.post(url, request, {
+			responseType: "stream",
+			headers: {
+				"Content-Type": "application/json",
+				Accept: "text/event-stream",
+			},
+			timeout: 0, // No timeout for streaming
+		})
+
+		// Process the SSE stream
+		yield* this.processStream(response)
+	}
+
+	private async *processStream(response: AxiosResponse): AsyncGenerator<ApiStreamChunk> {
+		let buffer = ""
+		let totalTokens = 0
+
+		for await (const chunk of response.data) {
+			buffer += chunk.toString()
+
+			// Process complete lines
+			const lines = buffer.split("\n")
+			buffer = lines.pop() || "" // Keep incomplete line in buffer
+
+			for (const line of lines) {
+				if (!line.trim()) continue
+
+				if (line.startsWith("data: ")) {
+					const dataStr = line.slice(6).trim()
+
+					try {
+						const data: StreamToken = JSON.parse(dataStr)
+
+						if (data.token) {
+							// Yield the token text
+							yield {
+								type: "text",
+								text: data.token,
+							}
+						}
+
+						if (data.done) {
+							totalTokens = data.total_tokens || 0
+							if (this.options.mashattentionDebug) {
+								yield* yieldLogMessage(MashLogLevel.INFO, "✅ Response complete", {
+									totalTokens: totalTokens,
+								})
+							}
+						}
+					} catch (e) {
+						// Ignore parse errors unless debug is on
+						if (this.options.mashattentionDebug) {
+							yield* yieldLogMessage(MashLogLevel.DEBUG, "Failed to parse SSE data", {
+								data: dataStr,
+								error: e,
+							})
+						}
+					}
+				}
+			}
+		}
+	}
+
+	private async *handleError(error: any): AsyncGenerator<ApiStreamChunk> {
+		let errorMessage = "MashAttention request failed"
+		let errorDetails: any = {}
+
+		if (axios.isAxiosError(error)) {
+			if (error.code === "ECONNREFUSED") {
+				errorMessage = "Cannot connect to MashAttention server at " + this.baseUrl
+			} else if (error.response?.status === 404) {
+				errorMessage = "Session or endpoint not found"
+			} else if (error.response?.status === 422) {
+				errorMessage = "Invalid request format"
+				errorDetails = error.response?.data
+			} else if (error.response?.status === 500) {
+				errorMessage = "MashAttention server error"
+			}
+
+			// Always log errors (not conditional on debug)
+			yield* yieldLogMessage(MashLogLevel.ERROR, "❌ Request failed", {
+				code: error.code,
+				status: error.response?.status,
+				message: error.message,
+				responseData: error.response?.data,
+			})
+		}
+
+		yield {
+			type: "error",
+			error: "MASHATTENTION_ERROR",
+			message: errorMessage + (errorDetails ? ": " + JSON.stringify(errorDetails) : ""),
+		}
+	}
+
+	async *createMessageStream(
+		systemPrompt: string,
+		messages: Anthropic.Messages.MessageParam[],
+		metadata?: any,
+	): ApiHandlerMessageResponse {
+		// Just delegate to createMessage since we always stream
+		yield* this.createMessage(systemPrompt, messages, metadata)
+	}
+
+	getModel(): { id: string; info: ModelInfo } {
+		return {
+			id: this.options.apiModelId || "mashattention",
+			info: this.modelInfo,
+		}
+	}
+
+	completePrompt(prompt: string, options?: any): AsyncGenerator<ApiStreamChunk> {
+		// Convert to message format
+		return this.createMessage("", [{ role: "user", content: prompt }], options)
+	}
+
+	override countTokens(content: Array<Anthropic.Messages.ContentBlockParam>): Promise<number> {
+		// Rough estimate
+		const text = content
+			.filter((block) => block.type === "text")
+			.map((block) => (block as Anthropic.Messages.TextBlockParam).text)
+			.join(" ")
+		return Promise.resolve(Math.ceil(text.length / 4))
+	}
+
+	/**
+	 * Clear the current session (reset conversation history)
+	 */
+	async clearSession(): Promise<void> {
+		if (!this.sessionId) return
+
+		const url = `${this.baseUrl}/session/${this.sessionId}/clear`
+		await axios.post(url)
+
+		// Don't clear sessionId - we can reuse the same session
+		this.isFirstMessage = true
+	}
+
+	/**
+	 * Get the current session ID
+	 */
+	getSessionId(): string | null {
+		return this.sessionId
+	}
+}

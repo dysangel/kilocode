@@ -47,6 +47,7 @@ import {
 // kilocode_change start
 import { KilocodeOpenrouterHandler } from "./providers/kilocode-openrouter"
 import { SimpleMashAttentionHandler, SimpleMashOptions } from "./providers/mashattention-simple"
+import { MashAttentionSessionHandler, MashSessionOptions } from "./providers/mashattention-session"
 // kilocode_change end
 import { NativeOllamaHandler } from "./providers/native-ollama"
 
@@ -94,7 +95,8 @@ export function buildApiHandler(configuration: ProviderSettings): ApiHandler {
 		case "kilocode":
 			return new KilocodeOpenrouterHandler(options)
 		case "mashattention":
-			return new SimpleMashAttentionHandler(options as SimpleMashOptions)
+			// Use the new session-based handler for cleaner API
+			return new MashAttentionSessionHandler(options as MashSessionOptions)
 		case "gemini-cli":
 			return new GeminiCliHandler(options)
 		case "virtual-quota-fallback":
