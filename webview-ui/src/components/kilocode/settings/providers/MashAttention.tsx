@@ -40,6 +40,9 @@ const MashAttention: React.FC<MashAttentionProps> = ({ apiConfiguration, setApiC
 	const mashAttentionModelId = apiConfiguration.mashAttentionModelId || ""
 	const mashAttentionApiKey = apiConfiguration.mashAttentionApiKey || ""
 	const mashAttentionDebug = apiConfiguration.mashAttentionDebug ?? false
+	const mashAttentionWindowSize = apiConfiguration.mashAttentionWindowSize
+		? String(apiConfiguration.mashAttentionWindowSize)
+		: ""
 
 	return (
 		<div className="space-y-4">
@@ -125,6 +128,27 @@ const MashAttention: React.FC<MashAttentionProps> = ({ apiConfiguration, setApiC
 				<StandardTooltip content="Show detailed request/response information in chat for debugging">
 					<HelpCircle className="w-3 h-3 opacity-50" />
 				</StandardTooltip>
+			</div>
+
+			{/* Window Size */}
+			<div className="space-y-2">
+				<div className="flex items-center gap-2">
+					<span>Sliding Window Size (Optional)</span>
+					<StandardTooltip content="Size of the sliding window in tokens (e.g., 16384). Leave empty to use server default.">
+						<HelpCircle className="w-3 h-3 opacity-50" />
+					</StandardTooltip>
+				</div>
+				<VSCodeTextField
+					value={mashAttentionWindowSize}
+					onInput={(e: any) => {
+						const value = e.target?.value || ""
+						const numValue = value ? parseInt(value, 10) : undefined
+						setApiConfigurationField("mashAttentionWindowSize", numValue)
+					}}
+					placeholder="e.g., 16384"
+					disabled={!mashAttentionEnabled}
+					className="w-full"
+				/>
 			</div>
 
 			{/* Status Message */}

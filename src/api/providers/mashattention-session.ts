@@ -75,6 +75,7 @@ interface TodoResponse {
 export interface MashSessionOptions {
 	mashattentionBaseUrl?: string
 	mashattentionDebug?: boolean
+	mashattentionWindowSize?: number
 	apiMaxTokens?: number
 	apiTemperature?: number
 	apiModelId?: string
@@ -130,6 +131,7 @@ export class MashAttentionSessionHandler extends BaseProvider implements ApiHand
 						shardId: sessionResponse.shard_id,
 						shardReused: sessionResponse.shard_reused,
 						tokens: sessionResponse.tokens,
+						windowSize: this.options.mashattentionWindowSize || "server default",
 					})
 				}
 			}
@@ -200,7 +202,11 @@ export class MashAttentionSessionHandler extends BaseProvider implements ApiHand
 		const url = `${this.baseUrl}/session/create`
 		const request: SessionCreateRequest = {
 			system_prompt: systemPrompt,
-			// Don't set window_size - let server use its default
+		}
+
+		// Add window_size if configured
+		if (this.options.mashattentionWindowSize) {
+			request.window_size = this.options.mashattentionWindowSize
 		}
 
 		const response = await axios.post<SessionCreateResponse>(url, request, {
