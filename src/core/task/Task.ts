@@ -2403,6 +2403,14 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 		const state = await this.providerRef.deref()?.getState()
 		const { profileThresholds = {} } = state ?? {}
 
+		// Skip context window handling for MashAttention - it has its own sliding window
+		if (this.apiConfiguration?.apiProvider === "mashattention") {
+			console.log(
+				`[Task#${this.taskId}] MashAttention handles its own sliding window, skipping forced context reduction`,
+			)
+			return
+		}
+
 		const { contextTokens } = this.getTokenUsage()
 		const modelInfo = this.api.getModel().info
 		const maxTokens = getModelMaxOutputTokens({
@@ -2471,6 +2479,9 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 			profileThresholds = {},
 		} = state ?? {}
 
+		// Skip context management for MashAttention - it handles its own sliding window
+		const isMashAttention = apiConfiguration?.apiProvider === "mashattention"
+
 		// Get condensing configuration for automatic triggers.
 		const customCondensingPrompt = state?.customCondensingPrompt
 		const condensingApiConfigId = state?.condensingApiConfigId
@@ -2535,27 +2546,33 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 
 			const contextWindow = modelInfo.contextWindow
 
-			// Get the current profile ID using the helper method
-			const currentProfileId = this.getCurrentProfileId(state)
+			// Skip truncation for MashAttention - it handles its own sliding window
+			let truncateResult: any = { messages: this.apiConversationHistory }
 
-			const truncateResult = await truncateConversationIfNeeded({
-				messages: this.apiConversationHistory,
-				totalTokens: contextTokens,
-				maxTokens,
-				contextWindow,
-				apiHandler: this.api,
-				autoCondenseContext,
-				autoCondenseContextPercent,
-				systemPrompt,
-				taskId: this.taskId,
-				customCondensingPrompt,
-				condensingApiHandler,
-				profileThresholds,
-				currentProfileId,
-			})
-			if (truncateResult.messages !== this.apiConversationHistory) {
-				await this.overwriteApiConversationHistory(truncateResult.messages)
+			if (!isMashAttention) {
+				// Get the current profile ID using the helper method
+				const currentProfileId = this.getCurrentProfileId(state)
+
+				truncateResult = await truncateConversationIfNeeded({
+					messages: this.apiConversationHistory,
+					totalTokens: contextTokens,
+					maxTokens,
+					contextWindow,
+					apiHandler: this.api,
+					autoCondenseContext,
+					autoCondenseContextPercent,
+					systemPrompt,
+					taskId: this.taskId,
+					customCondensingPrompt,
+					condensingApiHandler,
+					profileThresholds,
+					currentProfileId,
+				})
+				if (truncateResult.messages !== this.apiConversationHistory) {
+					await this.overwriteApiConversationHistory(truncateResult.messages)
+				}
 			}
+
 			if (truncateResult.error) {
 				await this.say("condense_context_error", truncateResult.error)
 			} else if (truncateResult.summary) {
