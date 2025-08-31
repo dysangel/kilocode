@@ -296,6 +296,9 @@ export async function getEnvironmentDetails(cline: Task, includeFileDetails: boo
 		state && typeof state.apiConfiguration?.todoListEnabled === "boolean"
 			? state.apiConfiguration.todoListEnabled
 			: true
-	const reminderSection = todoListEnabled ? formatReminderSection(cline.todoList) : ""
+
+	// Skip todo reminder section for MashAttention - server manages todo shard
+	const isMashAttention = state?.apiConfiguration?.apiProvider === "mashattention"
+	const reminderSection = todoListEnabled && !isMashAttention ? formatReminderSection(cline.todoList) : ""
 	return `<environment_details>\n${details.trim()}\n${reminderSection}\n</environment_details>`
 }
