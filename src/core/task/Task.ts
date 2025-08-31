@@ -2642,6 +2642,9 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 			...(previousResponseId ? { previousResponseId } : {}),
 			// If a condense just occurred, explicitly suppress continuity fallback for the next call
 			...(this.skipPrevResponseIdOnce ? { suppressPreviousResponseId: true } : {}),
+			// Pass original task and current todos for MashAttention session persistence
+			originalTask: this.metadata.task,
+			currentTodos: this.todoList,
 		}
 
 		// Reset skip flag after applying (it only affects the immediate next call)

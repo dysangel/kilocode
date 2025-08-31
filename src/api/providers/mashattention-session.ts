@@ -155,17 +155,22 @@ export class MashAttentionSessionHandler extends BaseProvider implements ApiHand
 				return
 			}
 
-			// Set the initial user request as the goal if this is the first message
-			if (!this.goalSet && latestMessage.role === "user") {
-				const goalText =
-					typeof latestMessage.content === "string"
-						? latestMessage.content
-						: latestMessage.content
-								.filter((block) => block.type === "text")
-								.map((block) => (block as Anthropic.Messages.TextBlockParam).text)
-								.join("\n")
+			// Set goal and todos from metadata when creating session
+			if (!this.goalSet && this.sessionId) {
+				// Use original task from metadata if available, otherwise fall back to latest message
+				let goalText = metadata?.originalTask
 
-				if (goalText && this.sessionId) {
+				if (!goalText && latestMessage.role === "user") {
+					goalText =
+						typeof latestMessage.content === "string"
+							? latestMessage.content
+							: latestMessage.content
+									.filter((block) => block.type === "text")
+									.map((block) => (block as Anthropic.Messages.TextBlockParam).text)
+									.join("\n")
+				}
+
+				if (goalText) {
 					try {
 						const goalResponse = await this.setGoal(goalText)
 						this.goalSet = true
@@ -175,11 +180,39 @@ export class MashAttentionSessionHandler extends BaseProvider implements ApiHand
 								sessionId: this.sessionId,
 								goalShardId: goalResponse.goal_shard_id,
 								goal: goalText.substring(0, 100) + (goalText.length > 100 ? "..." : ""),
+								fromOriginalTask: !!metadata?.originalTask,
 							})
 						}
 					} catch (error) {
 						if (this.options.mashAttentionDebug) {
 							yield* yieldLogMessage(MashLogLevel.DEBUG, "⚠️ Could not set goal", {
+								error: error instanceof Error ? error.message : String(error),
+							})
+						}
+					}
+				}
+
+				// Sync todos from metadata if available
+				if (metadata?.currentTodos && Array.isArray(metadata.currentTodos)) {
+					try {
+						const mashTodos = metadata.currentTodos.map((todo: any) => ({
+							content: todo.content,
+							status: todo.status as "pending" | "in_progress" | "completed",
+							activeForm: this.getActiveForm(todo.content, todo.status),
+						}))
+
+						const todoResponse = await this.updateTodos(mashTodos)
+
+						if (this.options.mashAttentionDebug && todoResponse) {
+							yield* yieldLogMessage(MashLogLevel.INFO, "✅ Todos synced for session", {
+								sessionId: this.sessionId,
+								todoCount: mashTodos.length,
+								todoShardId: todoResponse.todo_shard_id,
+							})
+						}
+					} catch (error) {
+						if (this.options.mashAttentionDebug) {
+							yield* yieldLogMessage(MashLogLevel.DEBUG, "⚠️ Could not sync todos", {
 								error: error instanceof Error ? error.message : String(error),
 							})
 						}
@@ -406,6 +439,34 @@ export class MashAttentionSessionHandler extends BaseProvider implements ApiHand
 	 */
 	getSessionId(): string | null {
 		return this.sessionId
+	}
+
+	/**
+	 * Generate active form of a todo item (present continuous tense)
+	 */
+	private getActiveForm(content: string, status: string): string {
+		if (status === "completed") {
+			return content
+		}
+
+		const transformations: [RegExp, string][] = [
+			[/^Add\s+(.+)$/i, "Adding $1"],
+			[/^Create\s+(.+)$/i, "Creating $1"],
+			[/^Update\s+(.+)$/i, "Updating $1"],
+			[/^Fix\s+(.+)$/i, "Fixing $1"],
+			[/^Implement\s+(.+)$/i, "Implementing $1"],
+			[/^Test\s+(.+)$/i, "Testing $1"],
+			[/^Debug\s+(.+)$/i, "Debugging $1"],
+			[/^Build\s+(.+)$/i, "Building $1"],
+		]
+
+		for (const [pattern, replacement] of transformations) {
+			if (pattern.test(content)) {
+				return content.replace(pattern, replacement)
+			}
+		}
+
+		return `Working on: ${content}`
 	}
 
 	/**
