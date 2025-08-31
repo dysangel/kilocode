@@ -95,12 +95,13 @@ export class MashAttentionSessionHandler extends BaseProvider implements ApiHand
 		this.options = options
 		this.baseUrl = options.mashAttentionBaseUrl || "http://localhost:8888"
 
-		// Log the options to verify window size is being passed
-		console.log("🔍 MashAttentionSessionHandler initialized with options:", {
-			mashAttentionWindowSize: options.mashAttentionWindowSize,
-			mashAttentionDebug: options.mashAttentionDebug,
-			baseUrl: this.baseUrl,
-		})
+		// Log initialization only in debug mode
+		if (options.mashAttentionDebug) {
+			console.log("🔍 MashAttentionSessionHandler initialized with options:", {
+				mashAttentionWindowSize: options.mashAttentionWindowSize,
+				baseUrl: this.baseUrl,
+			})
+		}
 
 		// Model info
 		this.modelInfo = {
@@ -211,23 +212,13 @@ export class MashAttentionSessionHandler extends BaseProvider implements ApiHand
 			system_prompt: systemPrompt,
 		}
 
-		// Add window_size if configured
-		console.log("🔍 Checking window_size option:", {
-			value: this.options.mashAttentionWindowSize,
-			type: typeof this.options.mashAttentionWindowSize,
-			truthiness: !!this.options.mashAttentionWindowSize,
-			allOptions: Object.keys(this.options).filter((k) => k.includes("mashAttention")),
-		})
-
 		if (this.options.mashAttentionWindowSize) {
 			request.window_size = this.options.mashAttentionWindowSize
-			console.log("✅ Added window_size to request:", request.window_size)
-		} else {
-			console.log("⚠️ No window_size configured, server will use default")
 		}
 
-		// Always log the request being sent (not just in debug mode) to verify
-		console.log("🔍 MashAttention session create request:", JSON.stringify(request, null, 2))
+		if (this.options.mashAttentionDebug) {
+			console.log("🔍 MashAttention session create request:", JSON.stringify(request, null, 2))
+		}
 
 		const response = await axios.post<SessionCreateResponse>(url, request, {
 			headers: {
@@ -297,13 +288,6 @@ export class MashAttentionSessionHandler extends BaseProvider implements ApiHand
 			for (const line of lines) {
 				if (!line.trim()) continue
 
-				// Always log raw SSE lines for debugging
-				if (this.options.mashAttentionDebug) {
-					yield* yieldLogMessage(MashLogLevel.DEBUG, "📥 Raw SSE line", {
-						line: line,
-					})
-				}
-
 				if (line.startsWith("data: ")) {
 					const dataStr = line.slice(6).trim()
 
@@ -311,20 +295,7 @@ export class MashAttentionSessionHandler extends BaseProvider implements ApiHand
 						const data: StreamToken = JSON.parse(dataStr)
 
 						if (data.token) {
-							// Track the full response
 							fullResponse += data.token
-
-							// Log each token if debug is on
-							if (this.options.mashAttentionDebug) {
-								yield* yieldLogMessage(MashLogLevel.DEBUG, "🔤 Token received", {
-									token: data.token,
-									tokenLength: data.token.length,
-									hasXmlTags: data.token.includes("<") || data.token.includes(">"),
-									fullResponseSoFar: fullResponse,
-								})
-							}
-
-							// Yield the token text
 							yield {
 								type: "text",
 								text: data.token,
