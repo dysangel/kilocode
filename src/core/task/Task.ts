@@ -1496,6 +1496,21 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 		this.abort = true
 		this.emit(RooCodeEventName.TaskAborted)
 
+		// Cancel MashAttention generation if applicable
+		try {
+			const state = await this.providerRef.deref()?.getState()
+			if (state?.apiConfiguration?.apiProvider === "mashattention" && this.api) {
+				// Check if the API handler has a cancelGeneration method
+				const mashApi = this.api as any
+				if (mashApi.cancelGeneration && typeof mashApi.cancelGeneration === "function") {
+					await mashApi.cancelGeneration()
+				}
+			}
+		} catch (error) {
+			console.error(`Error cancelling MashAttention generation:`, error)
+			// Don't throw - cancellation is best effort
+		}
+
 		try {
 			this.dispose() // Call the centralized dispose method
 		} catch (error) {

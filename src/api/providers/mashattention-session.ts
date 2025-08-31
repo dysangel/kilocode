@@ -530,4 +530,42 @@ export class MashAttentionSessionHandler extends BaseProvider implements ApiHand
 			return undefined
 		}
 	}
+
+	/**
+	 * Cancel the current generation for the session
+	 */
+	async cancelGeneration(): Promise<void> {
+		if (!this.sessionId) {
+			// No session to cancel
+			return
+		}
+
+		const url = `${this.baseUrl}/session/${this.sessionId}/cancel`
+
+		try {
+			if (this.options.mashAttentionDebug) {
+				console.log(`🛑 Cancelling generation for session ${this.sessionId}`)
+			}
+
+			await axios.post(
+				url,
+				{},
+				{
+					headers: {
+						"Content-Type": "application/json",
+					},
+					timeout: 5000, // 5 second timeout for cancel
+				},
+			)
+
+			if (this.options.mashAttentionDebug) {
+				console.log(`✅ Generation cancelled for session ${this.sessionId}`)
+			}
+		} catch (error) {
+			// Don't throw - cancel is best effort
+			if (this.options.mashAttentionDebug) {
+				console.error(`⚠️ Failed to cancel generation for session ${this.sessionId}:`, error)
+			}
+		}
+	}
 }
