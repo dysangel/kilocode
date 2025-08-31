@@ -65,6 +65,14 @@ export interface ApiHandlerCreateMessageMetadata {
 	 * Used to enforce "skip once" after a condense operation.
 	 */
 	suppressPreviousResponseId?: boolean
+	/**
+	 * Original task/goal for MashAttention session persistence
+	 */
+	originalTask?: string
+	/**
+	 * Current todo list for MashAttention session persistence
+	 */
+	currentTodos?: any[]
 }
 
 export interface ApiHandler {
