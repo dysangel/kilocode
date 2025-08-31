@@ -2,6 +2,20 @@ import { type ToolName, toolNames } from "@roo-code/types"
 import { TextContent, ToolUse, ToolParamName, toolParamNames } from "../../shared/tools"
 import { AssistantMessageContent } from "./parseAssistantMessage"
 
+// Debug flag - set to true to enable console logging
+const DEBUG_TOOL_PARSING = false
+
+// Debug logging helper
+function debugLog(message: string, data?: any) {
+	if (!DEBUG_TOOL_PARSING) return
+	const timestamp = new Date().toISOString().split("T")[1].slice(0, -1)
+	if (data !== undefined) {
+		console.log(`[${timestamp}] [ToolParser] ${message}`, data)
+	} else {
+		console.log(`[${timestamp}] [ToolParser] ${message}`)
+	}
+}
+
 /**
  * Parser for assistant messages. Maintains state between chunks
  * to avoid reprocessing the entire message on each update.
@@ -52,6 +66,14 @@ export class AssistantMessageParser {
 	 * @param chunk The new chunk of text to process.
 	 */
 	public processChunk(chunk: string): AssistantMessageContent[] {
+		if (DEBUG_TOOL_PARSING && chunk.length > 0) {
+			// Log chunks that might contain tool-related content
+			if (chunk.includes("<") || chunk.includes(">") || this.currentToolUse || this.currentParamName) {
+				debugLog(
+					`Processing chunk (${chunk.length} chars): "${chunk.substring(0, 100)}${chunk.length > 100 ? "..." : ""}"`,
+				)
+			}
+		}
 		if (this.accumulator.length + chunk.length > this.MAX_ACCUMULATOR_SIZE) {
 			throw new Error("Assistant message exceeds maximum allowed size")
 		}
@@ -78,16 +100,24 @@ export class AssistantMessageParser {
 					// End of param value.
 					// Do not trim content parameters to preserve newlines, but strip first and last newline only
 					const paramValue = currentParamValue.slice(0, -paramClosingTag.length)
-					this.currentToolUse.params[this.currentParamName] =
+					const finalValue =
 						this.currentParamName === "content"
 							? paramValue.replace(/^\n/, "").replace(/\n$/, "")
 							: paramValue.trim()
+					this.currentToolUse.params[this.currentParamName] = finalValue
+					debugLog(
+						`Completed parameter ${this.currentParamName} for tool ${this.currentToolUse.name}:`,
+						finalValue.length > 100
+							? `${finalValue.substring(0, 100)}... (${finalValue.length} chars)`
+							: finalValue,
+					)
 					this.currentParamName = undefined
 					continue
 				} else {
 					// Partial param value is accumulating.
 					// Write the currently accumulated param content in real time
 					this.currentToolUse.params[this.currentParamName] = currentParamValue
+					// Don't capture XML on every character - too noisy
 					continue
 				}
 			}
@@ -100,6 +130,18 @@ export class AssistantMessageParser {
 				if (currentToolValue.endsWith(toolUseClosingTag)) {
 					// End of a tool use.
 					this.currentToolUse.partial = false
+					debugLog(`Completed tool use: ${this.currentToolUse.name} with params:`, this.currentToolUse.params)
+
+					// Always capture the complete XML for UI display
+					const toolXml = this.accumulator.slice(
+						this.currentToolUseStartIndex - `<${this.currentToolUse.name}>`.length,
+						this.accumulator.length,
+					)
+					if (DEBUG_TOOL_PARSING) {
+						debugLog(`Complete tool XML:\n${toolXml}`)
+					}
+					// Store the raw XML in the tool use block for UI display
+					;(this.currentToolUse as any).toolXml = toolXml
 
 					this.currentToolUse = undefined
 					continue
@@ -111,10 +153,12 @@ export class AssistantMessageParser {
 							const paramName = paramOpeningTag.slice(1, -1)
 							if (!toolParamNames.includes(paramName as ToolParamName)) {
 								// Handle invalid parameter name gracefully
+								debugLog(`Invalid parameter name for tool ${this.currentToolUse.name}: ${paramName}`)
 								continue
 							}
 							this.currentParamName = paramName as ToolParamName
 							this.currentParamValueStartIndex = this.accumulator.length
+							debugLog(`Started parameter ${paramName} for tool ${this.currentToolUse.name}`)
 							break
 						}
 					}
@@ -157,14 +201,25 @@ export class AssistantMessageParser {
 			let didStartToolUse = false
 			const possibleToolUseOpeningTags = toolNames.map((name) => `<${name}>`)
 
+			// Debug: Check what we're looking for
+			if (DEBUG_TOOL_PARSING && this.accumulator.length > 0) {
+				const last50Chars = this.accumulator.slice(-50)
+				if (last50Chars.includes("<")) {
+					debugLog(`Checking for tool opening tags. Last 50 chars: "${last50Chars}"`)
+				}
+			}
+
 			for (const toolUseOpeningTag of possibleToolUseOpeningTags) {
 				if (this.accumulator.endsWith(toolUseOpeningTag)) {
 					// Extract and validate the tool name
 					const extractedToolName = toolUseOpeningTag.slice(1, -1)
 
+					debugLog(`Found potential tool opening tag: <${extractedToolName}>`)
+
 					// Check if the extracted tool name is valid
 					if (!toolNames.includes(extractedToolName as ToolName)) {
 						// Invalid tool name, treat as plain text and continue
+						debugLog(`Invalid tool name: ${extractedToolName}. Valid tools:`, toolNames)
 						continue
 					}
 
@@ -177,6 +232,8 @@ export class AssistantMessageParser {
 					}
 
 					this.currentToolUseStartIndex = this.accumulator.length
+
+					debugLog(`Started new tool use: ${extractedToolName} at position ${this.currentToolUseStartIndex}`)
 
 					// This also indicates the end of the current text content.
 					if (this.currentTextContent) {

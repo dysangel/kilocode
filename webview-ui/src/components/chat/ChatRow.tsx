@@ -1096,6 +1096,61 @@ export const ChatRowContent = ({
 					)
 				case "api_req_finished":
 					return null // we should never see this message type
+				case "tool_parse_debug":
+					const toolDebugInfo = safeJsonParse<any>(message.text)
+					if (!toolDebugInfo) return null
+
+					// Always show tool execution, but only show debug details if debugMode is true
+					const showDebugDetails = toolDebugInfo.debugMode && toolDebugInfo.rawXml
+
+					return (
+						<div style={{ marginBottom: 10 }}>
+							<div
+								style={{
+									...headerStyle,
+									justifyContent: "space-between",
+									cursor: "pointer",
+									userSelect: "none",
+									WebkitUserSelect: "none",
+									MozUserSelect: "none",
+									msUserSelect: "none",
+								}}
+								onClick={handleToggleExpand}>
+								<div style={{ display: "flex", alignItems: "center", gap: "10px", flexGrow: 1 }}>
+									<span
+										className="codicon codicon-symbol-method"
+										style={{ color: "var(--vscode-symbolIcon-methodForeground)" }}></span>
+									<span style={{ fontWeight: "bold" }}>Tool Executed: {toolDebugInfo.toolName}</span>
+									{showDebugDetails && <VSCodeBadge>Debug</VSCodeBadge>}
+								</div>
+								<span className={`codicon codicon-chevron-${isExpanded ? "up" : "down"}`}></span>
+							</div>
+							{isExpanded && (
+								<div style={{ marginTop: "10px" }}>
+									<div style={{ marginBottom: showDebugDetails ? "10px" : 0 }}>
+										<strong>Parameters:</strong>
+										<CodeAccordian
+											code={JSON.stringify(toolDebugInfo.params, null, 2)}
+											language="json"
+											isExpanded={true}
+											onToggleExpand={handleToggleExpand}
+										/>
+									</div>
+									{showDebugDetails && (
+										<div>
+											<strong>Raw XML (Debug Mode):</strong>
+											<CodeAccordian
+												code={toolDebugInfo.rawXml}
+												language="xml"
+												isExpanded={true}
+												onToggleExpand={handleToggleExpand}
+											/>
+										</div>
+									)}
+								</div>
+							)}
+						</div>
+					)
 				case "text":
 					return (
 						<div>

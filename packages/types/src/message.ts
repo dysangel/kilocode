@@ -167,6 +167,7 @@ export const clineSays = [
 	"condense_context_error",
 	"codebase_search_result",
 	"user_edit_todos",
+	"tool_parse_debug",
 ] as const
 
 export const clineSaySchema = z.enum(clineSays)

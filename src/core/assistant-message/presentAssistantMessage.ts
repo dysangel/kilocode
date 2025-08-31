@@ -159,6 +159,26 @@ export async function presentAssistantMessage(cline: Task, recursionDepth: numbe
 			break
 		}
 		case "tool_use":
+			// Send tool info to UI when tool completes (always show, but include XML only when debug is on)
+			if (!block.partial && block.toolXml) {
+				// Get debug mode from state
+				const state = await cline.providerRef.deref()?.getState()
+				const debugMode = state?.apiConfiguration?.mashAttentionDebug || false
+
+				await cline.say(
+					"tool_parse_debug",
+					JSON.stringify({
+						toolName: block.name,
+						rawXml: debugMode ? block.toolXml : null, // Only include XML if debug is on
+						params: block.params,
+						partial: block.partial,
+						timestamp: new Date().toISOString(),
+						debugMode: debugMode,
+					}),
+					undefined,
+					false,
+				)
+			}
 			const toolDescription = (): string => {
 				switch (block.name) {
 					case "execute_command":
