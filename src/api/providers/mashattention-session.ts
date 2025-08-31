@@ -34,8 +34,13 @@ interface SessionCreateResponse {
 	created_at: string
 }
 
-interface MessageRequest {
+interface OpenAIMessage {
+	role: string
 	content: string
+}
+
+interface OpenAIMessageRequest {
+	messages: OpenAIMessage[]
 	max_tokens?: number
 	stream?: boolean
 }
@@ -144,16 +149,17 @@ export class MashAttentionSessionHandler extends BaseProvider implements ApiHand
 				}
 			}
 
-			// Get the latest message to send
-			const latestMessage = messages[messages.length - 1]
-			if (!latestMessage) {
+			// Validate we have messages
+			if (!messages || messages.length === 0) {
 				yield {
 					type: "error",
 					error: "NO_MESSAGE",
-					message: "No message to send",
+					message: "No messages to send",
 				}
 				return
 			}
+
+			const latestMessage = messages[messages.length - 1]
 
 			// Set goal and todos from metadata when creating session
 			if (!this.goalSet && this.sessionId) {
@@ -220,20 +226,28 @@ export class MashAttentionSessionHandler extends BaseProvider implements ApiHand
 				}
 			}
 
-			// Extract text content from the message
-			let messageContent: string
-			if (typeof latestMessage.content === "string") {
-				messageContent = latestMessage.content
-			} else {
-				// Extract text from content blocks
-				messageContent = latestMessage.content
-					.filter((block) => block.type === "text")
-					.map((block) => (block as Anthropic.Messages.TextBlockParam).text)
-					.join("\n")
-			}
+			// Convert all messages to OpenAI format for the server
+			// The server will handle sliding window management
+			const openAIMessages = messages.map((msg) => {
+				let content: string
+				if (typeof msg.content === "string") {
+					content = msg.content
+				} else {
+					// Extract text from content blocks
+					content = msg.content
+						.filter((block) => block.type === "text")
+						.map((block) => (block as Anthropic.Messages.TextBlockParam).text)
+						.join("\n")
+				}
 
-			// Send the message and stream the response
-			yield* this.sendMessage(messageContent)
+				return {
+					role: msg.role,
+					content: content,
+				}
+			})
+
+			// Send the full conversation history and stream the response
+			yield* this.sendMessages(openAIMessages)
 		} catch (error) {
 			yield* this.handleError(error)
 		}
@@ -263,7 +277,7 @@ export class MashAttentionSessionHandler extends BaseProvider implements ApiHand
 		return response.data
 	}
 
-	private async *sendMessage(content: string): AsyncGenerator<ApiStreamChunk> {
+	private async *sendMessages(messages: OpenAIMessage[]): AsyncGenerator<ApiStreamChunk> {
 		if (!this.sessionId) {
 			yield {
 				type: "error",
@@ -276,15 +290,17 @@ export class MashAttentionSessionHandler extends BaseProvider implements ApiHand
 		const url = `${this.baseUrl}/session/${this.sessionId}/message`
 
 		if (this.options.mashAttentionDebug) {
-			yield* yieldLogMessage(MashLogLevel.INFO, "📤 Sending message", {
+			yield* yieldLogMessage(MashLogLevel.INFO, "📤 Sending full conversation", {
 				sessionId: this.sessionId,
-				contentLength: content.length,
+				messageCount: messages.length,
+				totalLength: messages.reduce((sum, msg) => sum + msg.content.length, 0),
 				maxTokens: this.options.apiMaxTokens || "unlimited",
 			})
 		}
 
-		const request: MessageRequest = {
-			content: content,
+		// Send in OpenAI-compatible format with full history
+		const request: OpenAIMessageRequest = {
+			messages: messages,
 			stream: true,
 		}
 
