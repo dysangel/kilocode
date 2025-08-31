@@ -96,6 +96,11 @@ export function buildApiHandler(configuration: ProviderSettings): ApiHandler {
 			return new KilocodeOpenrouterHandler(options)
 		case "mashattention":
 			// Use the new session-based handler for cleaner API
+			console.log("🔍 Building MashAttentionSessionHandler with options:", {
+				hasWindowSize: "mashAttentionWindowSize" in options,
+				windowSizeValue: (options as any).mashAttentionWindowSize,
+				allKeys: Object.keys(options).filter((k) => k.toLowerCase().includes("mash")),
+			})
 			return new MashAttentionSessionHandler(options as MashSessionOptions)
 		case "gemini-cli":
 			return new GeminiCliHandler(options)

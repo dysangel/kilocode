@@ -73,9 +73,9 @@ interface TodoResponse {
 }
 
 export interface MashSessionOptions {
-	mashattentionBaseUrl?: string
-	mashattentionDebug?: boolean
-	mashattentionWindowSize?: number
+	mashAttentionBaseUrl?: string
+	mashAttentionDebug?: boolean
+	mashAttentionWindowSize?: number
 	apiMaxTokens?: number
 	apiTemperature?: number
 	apiModelId?: string
@@ -93,12 +93,12 @@ export class MashAttentionSessionHandler extends BaseProvider implements ApiHand
 	constructor(options: MashSessionOptions) {
 		super()
 		this.options = options
-		this.baseUrl = options.mashattentionBaseUrl || "http://localhost:8888"
+		this.baseUrl = options.mashAttentionBaseUrl || "http://localhost:8888"
 
 		// Log the options to verify window size is being passed
 		console.log("🔍 MashAttentionSessionHandler initialized with options:", {
-			mashattentionWindowSize: options.mashattentionWindowSize,
-			mashattentionDebug: options.mashattentionDebug,
+			mashAttentionWindowSize: options.mashAttentionWindowSize,
+			mashAttentionDebug: options.mashAttentionDebug,
 			baseUrl: this.baseUrl,
 		})
 
@@ -123,7 +123,7 @@ export class MashAttentionSessionHandler extends BaseProvider implements ApiHand
 		try {
 			// Create session on first message (if needed)
 			if (!this.sessionId && systemPrompt) {
-				if (this.options.mashattentionDebug) {
+				if (this.options.mashAttentionDebug) {
 					yield* yieldLogMessage(MashLogLevel.INFO, "🔧 Creating MashAttention session", {
 						baseUrl: this.baseUrl,
 					})
@@ -132,13 +132,13 @@ export class MashAttentionSessionHandler extends BaseProvider implements ApiHand
 				const sessionResponse = await this.createSession(systemPrompt)
 				this.sessionId = sessionResponse.session_id
 
-				if (this.options.mashattentionDebug) {
+				if (this.options.mashAttentionDebug) {
 					yield* yieldLogMessage(MashLogLevel.INFO, "✅ Session created", {
 						sessionId: this.sessionId,
 						shardId: sessionResponse.shard_id,
 						shardReused: sessionResponse.shard_reused,
 						tokens: sessionResponse.tokens,
-						windowSize: this.options.mashattentionWindowSize || "server default",
+						windowSize: this.options.mashAttentionWindowSize || "server default",
 					})
 				}
 			}
@@ -169,7 +169,7 @@ export class MashAttentionSessionHandler extends BaseProvider implements ApiHand
 						const goalResponse = await this.setGoal(goalText)
 						this.goalSet = true
 
-						if (this.options.mashattentionDebug && goalResponse) {
+						if (this.options.mashAttentionDebug && goalResponse) {
 							yield* yieldLogMessage(MashLogLevel.INFO, "🎯 Goal set for session", {
 								sessionId: this.sessionId,
 								goalShardId: goalResponse.goal_shard_id,
@@ -177,7 +177,7 @@ export class MashAttentionSessionHandler extends BaseProvider implements ApiHand
 							})
 						}
 					} catch (error) {
-						if (this.options.mashattentionDebug) {
+						if (this.options.mashAttentionDebug) {
 							yield* yieldLogMessage(MashLogLevel.DEBUG, "⚠️ Could not set goal", {
 								error: error instanceof Error ? error.message : String(error),
 							})
@@ -212,8 +212,18 @@ export class MashAttentionSessionHandler extends BaseProvider implements ApiHand
 		}
 
 		// Add window_size if configured
-		if (this.options.mashattentionWindowSize) {
-			request.window_size = this.options.mashattentionWindowSize
+		console.log("🔍 Checking window_size option:", {
+			value: this.options.mashAttentionWindowSize,
+			type: typeof this.options.mashAttentionWindowSize,
+			truthiness: !!this.options.mashAttentionWindowSize,
+			allOptions: Object.keys(this.options).filter((k) => k.includes("mashAttention")),
+		})
+
+		if (this.options.mashAttentionWindowSize) {
+			request.window_size = this.options.mashAttentionWindowSize
+			console.log("✅ Added window_size to request:", request.window_size)
+		} else {
+			console.log("⚠️ No window_size configured, server will use default")
 		}
 
 		// Always log the request being sent (not just in debug mode) to verify
@@ -241,7 +251,7 @@ export class MashAttentionSessionHandler extends BaseProvider implements ApiHand
 
 		const url = `${this.baseUrl}/session/${this.sessionId}/message`
 
-		if (this.options.mashattentionDebug) {
+		if (this.options.mashAttentionDebug) {
 			yield* yieldLogMessage(MashLogLevel.INFO, "📤 Sending message", {
 				sessionId: this.sessionId,
 				contentLength: content.length,
@@ -288,7 +298,7 @@ export class MashAttentionSessionHandler extends BaseProvider implements ApiHand
 				if (!line.trim()) continue
 
 				// Always log raw SSE lines for debugging
-				if (this.options.mashattentionDebug) {
+				if (this.options.mashAttentionDebug) {
 					yield* yieldLogMessage(MashLogLevel.DEBUG, "📥 Raw SSE line", {
 						line: line,
 					})
@@ -305,7 +315,7 @@ export class MashAttentionSessionHandler extends BaseProvider implements ApiHand
 							fullResponse += data.token
 
 							// Log each token if debug is on
-							if (this.options.mashattentionDebug) {
+							if (this.options.mashAttentionDebug) {
 								yield* yieldLogMessage(MashLogLevel.DEBUG, "🔤 Token received", {
 									token: data.token,
 									tokenLength: data.token.length,
@@ -323,7 +333,7 @@ export class MashAttentionSessionHandler extends BaseProvider implements ApiHand
 
 						if (data.done) {
 							totalTokens = data.total_tokens || 0
-							if (this.options.mashattentionDebug) {
+							if (this.options.mashAttentionDebug) {
 								yield* yieldLogMessage(MashLogLevel.INFO, "✅ Response complete", {
 									totalTokens: totalTokens,
 									fullResponse: fullResponse,
@@ -333,7 +343,7 @@ export class MashAttentionSessionHandler extends BaseProvider implements ApiHand
 						}
 					} catch (e) {
 						// Log parse errors with more detail
-						if (this.options.mashattentionDebug) {
+						if (this.options.mashAttentionDebug) {
 							yield* yieldLogMessage(MashLogLevel.DEBUG, "Failed to parse SSE data", {
 								data: dataStr,
 								error: e,
