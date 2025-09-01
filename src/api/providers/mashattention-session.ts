@@ -34,13 +34,13 @@ interface SessionCreateResponse {
 	created_at: string
 }
 
-interface OpenAIMessage {
+interface ContextMessage {
 	role: string
 	content: string
 }
 
-interface OpenAIMessageRequest {
-	messages: OpenAIMessage[]
+interface SendMessageRequest {
+	content: string
 	max_tokens?: number
 	stream?: boolean
 }
@@ -147,6 +147,9 @@ export class MashAttentionSessionHandler extends BaseProvider implements ApiHand
 						windowSize: this.options.mashAttentionWindowSize || "server default",
 					})
 				}
+
+				// Restore context from previous messages if available
+				await this.restoreContext(messages)
 			}
 
 			// Validate we have messages
@@ -226,28 +229,21 @@ export class MashAttentionSessionHandler extends BaseProvider implements ApiHand
 				}
 			}
 
-			// Convert all messages to OpenAI format for the server
-			// The server will handle sliding window management
-			const openAIMessages = messages.map((msg) => {
-				let content: string
-				if (typeof msg.content === "string") {
-					content = msg.content
-				} else {
-					// Extract text from content blocks
-					content = msg.content
-						.filter((block) => block.type === "text")
-						.map((block) => (block as Anthropic.Messages.TextBlockParam).text)
-						.join("\n")
-				}
+			// Get the latest user message
+			const latestMessage = messages[messages.length - 1]
+			let content: string
+			if (typeof latestMessage.content === "string") {
+				content = latestMessage.content
+			} else {
+				// Extract text from content blocks
+				content = latestMessage.content
+					.filter((block) => block.type === "text")
+					.map((block) => (block as Anthropic.Messages.TextBlockParam).text)
+					.join("\n")
+			}
 
-				return {
-					role: msg.role,
-					content: content,
-				}
-			})
-
-			// Send the full conversation history and stream the response
-			yield* this.sendMessages(openAIMessages)
+			// Send only the latest message content
+			yield* this.sendMessage(content)
 		} catch (error) {
 			yield* this.handleError(error)
 		}
@@ -277,7 +273,71 @@ export class MashAttentionSessionHandler extends BaseProvider implements ApiHand
 		return response.data
 	}
 
-	private async *sendMessages(messages: OpenAIMessage[]): AsyncGenerator<ApiStreamChunk> {
+	private async restoreContext(messages: Anthropic.Messages.MessageParam[]): Promise<void> {
+		if (!this.sessionId) {
+			throw new Error("No session ID available for context restoration")
+		}
+
+		// Get the number of messages to inject (default to 5)
+		const historySize = this.options.mashAttentionHistorySize || 5
+
+		// Skip if no messages to restore or only the current message
+		if (messages.length <= 1) {
+			return
+		}
+
+		// Get the recent message history (excluding the latest message which will be sent separately)
+		const messagesToRestore = messages.slice(-historySize - 1, -1)
+
+		if (messagesToRestore.length === 0) {
+			return
+		}
+
+		// Convert messages to the format expected by the context endpoint
+		const contextMessages = messagesToRestore.map((msg) => {
+			let content: string
+			if (typeof msg.content === "string") {
+				content = msg.content
+			} else {
+				// Extract text from content blocks
+				content = msg.content
+					.filter((block) => block.type === "text")
+					.map((block) => (block as Anthropic.Messages.TextBlockParam).text)
+					.join("\n")
+			}
+
+			return {
+				role: msg.role,
+				content: content,
+			}
+		})
+
+		const url = `${this.baseUrl}/session/${this.sessionId}/context`
+
+		if (this.options.mashAttentionDebug) {
+			console.log(`🔄 MashAttention restoring ${contextMessages.length} messages to session ${this.sessionId}`)
+		}
+
+		try {
+			const response = await axios.post(url, contextMessages, {
+				headers: {
+					"Content-Type": "application/json",
+				},
+				timeout: 30000, // 30 second timeout for context restoration
+			})
+
+			if (this.options.mashAttentionDebug) {
+				console.log("✅ Context restored:", response.data)
+			}
+		} catch (error) {
+			// Log but don't fail if context restoration fails
+			if (this.options.mashAttentionDebug) {
+				console.error("⚠️ Failed to restore context:", error)
+			}
+		}
+	}
+
+	private async *sendMessage(content: string): AsyncGenerator<ApiStreamChunk> {
 		if (!this.sessionId) {
 			yield {
 				type: "error",
@@ -290,17 +350,16 @@ export class MashAttentionSessionHandler extends BaseProvider implements ApiHand
 		const url = `${this.baseUrl}/session/${this.sessionId}/message`
 
 		if (this.options.mashAttentionDebug) {
-			yield* yieldLogMessage(MashLogLevel.INFO, "📤 Sending full conversation", {
+			yield* yieldLogMessage(MashLogLevel.INFO, "📤 Sending message", {
 				sessionId: this.sessionId,
-				messageCount: messages.length,
-				totalLength: messages.reduce((sum, msg) => sum + msg.content.length, 0),
+				contentLength: content.length,
 				maxTokens: this.options.apiMaxTokens || "unlimited",
 			})
 		}
 
-		// Send in OpenAI-compatible format with full history
-		const request: OpenAIMessageRequest = {
-			messages: messages,
+		// Send in the format the server expects
+		const request: SendMessageRequest = {
+			content: content,
 			stream: true,
 		}
 
@@ -309,17 +368,42 @@ export class MashAttentionSessionHandler extends BaseProvider implements ApiHand
 			request.max_tokens = this.options.apiMaxTokens
 		}
 
-		const response = await axios.post(url, request, {
-			responseType: "stream",
-			headers: {
-				"Content-Type": "application/json",
-				Accept: "text/event-stream",
-			},
-			timeout: 0, // No timeout for streaming
-		})
+		try {
+			const response = await axios.post(url, request, {
+				responseType: "stream",
+				headers: {
+					"Content-Type": "application/json",
+					Accept: "text/event-stream",
+				},
+				timeout: 0, // No timeout for streaming
+			})
 
-		// Process the SSE stream
-		yield* this.processStream(response)
+			// Process the SSE stream
+			yield* this.processStream(response)
+		} catch (error) {
+			// Handle streaming errors
+			if (axios.isAxiosError(error) && error.response?.data) {
+				// For streaming responses, we need to read the stream to get the error
+				const stream = error.response.data
+				if (stream && typeof stream.read === "function") {
+					let errorData = ""
+					let chunk
+					while ((chunk = stream.read()) !== null) {
+						errorData += chunk.toString()
+					}
+					// Replace the stream with the actual error data
+					error.response.data = errorData
+
+					// Try to parse as JSON if possible
+					try {
+						error.response.data = JSON.parse(errorData)
+					} catch {
+						// Keep as string if not valid JSON
+					}
+				}
+			}
+			throw error
+		}
 	}
 
 	private async *processStream(response: AxiosResponse): AsyncGenerator<ApiStreamChunk> {
@@ -386,13 +470,22 @@ export class MashAttentionSessionHandler extends BaseProvider implements ApiHand
 				errorMessage = "Session or endpoint not found"
 			} else if (error.response?.status === 422) {
 				errorMessage = "Invalid request format"
-				// Safely stringify error details, handling potential circular refs
+				// Extract error details from response
 				try {
 					if (error.response?.data) {
 						if (typeof error.response.data === "string") {
 							errorDetailsStr = error.response.data
+						} else if (error.response.data.detail) {
+							// FastAPI validation error format
+							errorDetailsStr =
+								typeof error.response.data.detail === "string"
+									? error.response.data.detail
+									: JSON.stringify(error.response.data.detail)
+						} else if (error.response.data.error) {
+							// Generic error format
+							errorDetailsStr = error.response.data.error
 						} else {
-							// Only stringify the data, not the whole response object
+							// Fallback to stringifying the whole data
 							errorDetailsStr = JSON.stringify(error.response.data)
 						}
 					}
@@ -408,12 +501,29 @@ export class MashAttentionSessionHandler extends BaseProvider implements ApiHand
 			}
 
 			// Always log errors (not conditional on debug)
-			yield* yieldLogMessage(MashLogLevel.ERROR, "❌ Request failed", {
+			const logData: any = {
 				code: error.code,
 				status: error.response?.status,
 				message: error.message,
-				responseData: error.response?.data,
-			})
+			}
+
+			// Add response data if it's safe to log
+			if (error.response?.data) {
+				if (typeof error.response.data === "string") {
+					logData.responseData = error.response.data
+				} else if (error.response.data.detail || error.response.data.error) {
+					logData.responseData = error.response.data
+				} else {
+					// Try to safely stringify
+					try {
+						logData.responseData = JSON.parse(JSON.stringify(error.response.data))
+					} catch {
+						logData.responseData = "Could not serialize response data"
+					}
+				}
+			}
+
+			yield* yieldLogMessage(MashLogLevel.ERROR, "❌ Request failed", logData)
 		} else {
 			// Non-axios error
 			errorMessage = error.message || "Unknown error"

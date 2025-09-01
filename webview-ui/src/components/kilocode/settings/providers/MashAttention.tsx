@@ -43,6 +43,9 @@ const MashAttention: React.FC<MashAttentionProps> = ({ apiConfiguration, setApiC
 	const mashAttentionWindowSize = apiConfiguration.mashAttentionWindowSize
 		? String(apiConfiguration.mashAttentionWindowSize)
 		: ""
+	const mashAttentionHistorySize = apiConfiguration.mashAttentionHistorySize
+		? String(apiConfiguration.mashAttentionHistorySize)
+		: ""
 
 	return (
 		<div className="space-y-4">
@@ -146,6 +149,27 @@ const MashAttention: React.FC<MashAttentionProps> = ({ apiConfiguration, setApiC
 						setApiConfigurationField("mashAttentionWindowSize", numValue)
 					}}
 					placeholder="e.g., 16384"
+					disabled={!mashAttentionEnabled}
+					className="w-full"
+				/>
+			</div>
+
+			{/* History Size */}
+			<div className="space-y-2">
+				<div className="flex items-center gap-2">
+					<span>Session History Size</span>
+					<StandardTooltip content="Number of previous messages to inject when starting a new session (default: 5)">
+						<HelpCircle className="w-3 h-3 opacity-50" />
+					</StandardTooltip>
+				</div>
+				<VSCodeTextField
+					value={mashAttentionHistorySize}
+					onInput={(e: any) => {
+						const value = e.target?.value || ""
+						const numValue = value ? parseInt(value, 10) : undefined
+						setApiConfigurationField("mashAttentionHistorySize", numValue)
+					}}
+					placeholder="5"
 					disabled={!mashAttentionEnabled}
 					className="w-full"
 				/>
