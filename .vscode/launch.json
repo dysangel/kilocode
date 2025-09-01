@@ -10,7 +10,10 @@
 			"type": "extensionHost",
 			"request": "launch",
 			"runtimeExecutable": "${execPath}",
-			"args": ["--extensionDevelopmentPath=${workspaceFolder}/src", "${env:HOME}/Projects/temp"],
+			"args": [
+				"--extensionDevelopmentPath=${workspaceFolder}/src",
+				"${env:HOME}/Projects/agents/mash-agent/swe-bench-repos/django/"
+			],
 			"sourceMaps": true,
 			"outFiles": ["${workspaceFolder}/dist/**/*.js"],
 			"preLaunchTask": "${defaultBuildTask}",

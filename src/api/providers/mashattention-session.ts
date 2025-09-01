@@ -377,7 +377,7 @@ export class MashAttentionSessionHandler extends BaseProvider implements ApiHand
 
 	private async *handleError(error: any): AsyncGenerator<ApiStreamChunk> {
 		let errorMessage = "MashAttention request failed"
-		let errorDetails: any = {}
+		let errorDetailsStr = ""
 
 		if (axios.isAxiosError(error)) {
 			if (error.code === "ECONNREFUSED") {
@@ -386,9 +386,25 @@ export class MashAttentionSessionHandler extends BaseProvider implements ApiHand
 				errorMessage = "Session or endpoint not found"
 			} else if (error.response?.status === 422) {
 				errorMessage = "Invalid request format"
-				errorDetails = error.response?.data
+				// Safely stringify error details, handling potential circular refs
+				try {
+					if (error.response?.data) {
+						if (typeof error.response.data === "string") {
+							errorDetailsStr = error.response.data
+						} else {
+							// Only stringify the data, not the whole response object
+							errorDetailsStr = JSON.stringify(error.response.data)
+						}
+					}
+				} catch (e) {
+					errorDetailsStr = "Error details could not be serialized"
+				}
 			} else if (error.response?.status === 500) {
 				errorMessage = "MashAttention server error"
+				// Try to get error message from response
+				if (error.response?.data?.error) {
+					errorDetailsStr = error.response.data.error
+				}
 			}
 
 			// Always log errors (not conditional on debug)
@@ -398,12 +414,15 @@ export class MashAttentionSessionHandler extends BaseProvider implements ApiHand
 				message: error.message,
 				responseData: error.response?.data,
 			})
+		} else {
+			// Non-axios error
+			errorMessage = error.message || "Unknown error"
 		}
 
 		yield {
 			type: "error",
 			error: "MASHATTENTION_ERROR",
-			message: errorMessage + (errorDetails ? ": " + JSON.stringify(errorDetails) : ""),
+			message: errorMessage + (errorDetailsStr ? ": " + errorDetailsStr : ""),
 		}
 	}
 
