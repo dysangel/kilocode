@@ -229,8 +229,7 @@ export class MashAttentionSessionHandler extends BaseProvider implements ApiHand
 				}
 			}
 
-			// Get the latest user message
-			const latestMessage = messages[messages.length - 1]
+			// Extract content from the latest message
 			let content: string
 			if (typeof latestMessage.content === "string") {
 				content = latestMessage.content
